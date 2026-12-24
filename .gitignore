@@ -1,0 +1,33 @@
+/target
+**/*.rs.bk
+*.pdb
+
+/vendor
+/sdcard
+/dist
+*.dylib
+*.so
+
+.DS_Store
+/.idea/
+/target-device
+/target-verify
+/dist-device
+
+# Parallel implementation worktrees, never content.
+/.worktrees
+.superpowers/
+
+# Android bootstrap build outputs
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/app/src/main/jniLibs/
+
+# Local Android core build products.
+# The signed APK bundles only the selected packaged assets and native libs.
+/.build/
+__pycache__/
+/tools/slot-relay/target

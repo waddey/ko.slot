@@ -1,0 +1,166 @@
+name: Cart art
+
+# Builds slot.'s cart label set with tools/home-art/harvest.py and publishes it to the R2
+# bucket served at the art domain. Each run starts from the published indexes, so the set
+# grows run after run within ScreenScraper's daily quota, then keeps up with new dumps.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/home-art/manual-labels/**'
+      - 'tools/home-art/hack-labels/**'
+      - 'tools/home-art/label-fixes/**'
+      - 'tools/home-art/import_hacks.py'
+      - 'tools/home-art/fix_labels.py'
+      - 'tools/home-art/import_oldset.py'
+  pull_request:
+    paths:
+      - 'tools/home-art/**'
+      - '.github/workflows/home-art.yml'
+  schedule:
+    # The set is full (2026-11-09): once a week, for new dumps and, a month after
+    # ScreenScraper last had nothing for a dump, to ask it again.
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [all, '3.0', '3.2', '32x-n64', GB, GBC, GBA, NES, SNES, MD, NGP, NGPC, WS, WSC, GG, SMS, LYNX, POKEMINI, PCE, NEOGEO, 32X, N64]
+        default: all
+      limit:
+        description: Games to ask ScreenScraper about, per platform (empty for no limit)
+        default: ''
+      match:
+        description: Only dat names matching this regex (empty for all)
+        default: ''
+      titles:
+        description: Also ask again for labelled dumps whose other titles are not known yet
+        type: boolean
+        default: false
+      retry_missing:
+        description: Ask again for dumps that have no label yet (with match, just those)
+        type: boolean
+        default: false
+      manual_only:
+        description: Import contributed labels only (no ScreenScraper lookup)
+        type: boolean
+        default: false
+      publish:
+        description: Publish to the R2 bucket
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cart-art
+  cancel-in-progress: false
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+      PLATFORM: ${{ inputs.platform || 'all' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pillow
+        run: python3 -m pip install --quiet Pillow numpy
+      - name: Tests
+        run: python3 -m unittest tools/home-art/test_harvest.py
+      - name: Test manual label import
+        id: manual_tests
+        run: python3 -m unittest discover -s tools/home-art -p test_import_manual.py
+      - name: Test hack labels and fixes
+        id: hack_tests
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/home-art -p test_import_hacks.py
+          python3 -m unittest discover -s tools/home-art -p test_import_oldset.py
+      - name: Start from the published set
+        id: load_published
+        if: env.PUBLISH == 'true'
+        run: |
+          set -euo pipefail
+          test -n "$R2_BUCKET" || { echo "::error::R2 secrets are missing"; exit 1; }
+          # Indexes and state only: the images stay in the bucket.
+          aws s3 sync "s3://$R2_BUCKET/" art/ --exclude 'files/*' \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors
+      - name: Harvest
+        if: ${{ github.event_name != 'push' && github.event_name != 'pull_request' && !inputs.manual_only }}
+        env:
+          SS_DEVID: ${{ secrets.SCREENSCRAPER_DEV_ID }}
+          SS_DEVPASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
+          SS_SOFTNAME: ${{ secrets.SCREENSCRAPER_SOFTNAME }}
+          SS_SSID: ${{ secrets.SCREENSCRAPER_SSID }}
+          SS_SSPASSWORD: ${{ secrets.SCREENSCRAPER_SSPASSWORD }}
+          LIMIT: ${{ inputs.limit || '' }}
+          MATCH: ${{ inputs.match || '' }}
+        run: |
+          set -euo pipefail
+          test -n "$SS_DEVID" || { echo "::error::ScreenScraper secrets are missing"; exit 1; }
+          args=(--platform "$PLATFORM" --out art --max-minutes 290)
+          [ "${{ github.event_name }}" = schedule ] && args+=(--retry-after 30)
+          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          [ -n "$MATCH" ] && args+=(--match "$MATCH")
+          [ "${{ inputs.titles || false }}" = true ] && args+=(--titles)
+          [ "${{ inputs.retry_missing || false }}" = true ] && args+=(--retry-missing)
+          python3 tools/home-art/harvest.py "${args[@]}"
+      - name: Import contributed labels
+        id: manual_labels
+        if: always() && env.PUBLISH == 'true' && steps.load_published.outcome == 'success' && steps.manual_tests.outcome == 'success'
+        run: python3 tools/home-art/import_manual.py --out art
+      # ROM hack labels (found by name: HACKS.json) and cleaned copies of published labels.
+      - name: Hack labels and label fixes
+        id: hack_labels
+        if: always() && env.PUBLISH == 'true' && steps.load_published.outcome == 'success' && steps.hack_tests.outcome == 'success'
+        run: |
+          set -euo pipefail
+          python3 tools/home-art/import_hacks.py --out art
+          python3 tools/home-art/fix_labels.py --out art
+          # slot. original's labels where the set has none (Brandon Kowalski's permission).
+          python3 tools/home-art/import_oldset.py --out art
+      - name: Trial contributed labels (local empty set)
+        if: (github.event_name == 'pull_request' || inputs.manual_only) && env.PUBLISH != 'true'
+        run: python3 tools/home-art/import_manual.py --out art --allow-empty
+      - name: Publish
+        if: always() && env.PUBLISH == 'true' && steps.load_published.outcome == 'success' && steps.manual_labels.outcome == 'success' && steps.hack_labels.outcome == 'success'
+        run: |
+          set -euo pipefail
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          # Files are named by their SHA-1: they never change, cache them for good.
+          if [ -d art/files ]; then
+            aws s3 sync art/files "s3://$R2_BUCKET/files" --size-only --exclude '*.part' \
+              --cache-control 'public, max-age=31536000, immutable' \
+              --endpoint-url "$endpoint" --only-show-errors
+          fi
+          # Indexes after the files they name, so a reader never meets a missing file.
+          aws s3 cp art/ "s3://$R2_BUCKET/" --recursive --exclude '*' --include '*.json' \
+            --exclude 'files/*' --exclude '*.part' \
+            --cache-control 'public, max-age=3600' --content-type application/json \
+            --endpoint-url "$endpoint" --only-show-errors
+          echo "published to the bucket"
+      - name: Weight
+        if: always()
+        run: if [ -d art/files ]; then python3 tools/home-art/stats.py --out art | tail -3; fi
+      # The contact sheet takes most of an hour on the full set: trials and runs by hand only.
+      - name: Contact sheet
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.manual_only
+        run: python3 tools/home-art/preview.py --out art --platform "$PLATFORM" | tail -5 || true
+      # Non-publishing manual trials are kept as artifacts.
+      - uses: actions/upload-artifact@v6
+        if: always() && (env.PUBLISH != 'true')
+        with:
+          name: cart-art-trial-${{ github.run_number }}
+          path: |
+            art
+            !art/.state
+          if-no-files-found: warn
