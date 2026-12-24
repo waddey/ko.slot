@@ -6,7 +6,7 @@
 
 An unofficial Android port of [slot.](https://slot-cfw.fyi/#hero). Games appear as cartridges on a shelf: pick one, insert it and play.
 
-**[Download the latest version](https://github.com/waddey/slot-for-android-lowram/releases/latest)** · **[Read the Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
+**[Download the latest version](https://github.com/Baggio94/slot-for-android/releases/latest)** · **[Read the Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
 
 ---
 
@@ -76,7 +76,7 @@ The port has since grown to other Android handhelds and more systems. The goal s
 
 ## Getting Started
 
-1. Download the low-RAM `libslot_android.so` from [Releases](https://github.com/waddey/slot-for-android-lowram/releases/latest) (on top of the upstream APK from [Baggio94/slot-for-android](https://github.com/Baggio94/slot-for-android/releases/latest)) and install it on an Android handheld (Android 12 or later).
+1. Download the APK from [Releases](https://github.com/Baggio94/slot-for-android/releases/latest) and install it on an Android handheld (Android 12 or later).
 2. Open slot., press **START → Library → Choose ROM Folder**, and select the games folder.
 3. Pick a cartridge, insert it, and play.
 

@@ -724,7 +724,7 @@ pub fn watomsk_fit(bezel: Bezel, platform: Platform, mode: VideoMode, panel: (u3
             }
         }
         // Watomsk's Master System (slot.'s own is above).
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::NeoGeo | Platform::Pce
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::NeoGeo | Platform::Arcade | Platform::Pce
         | Platform::Sms => {
             if a > 4.0 / 3.0 * 1.01 {
                 // Around the picture of the mode played: in Integer, the
@@ -795,7 +795,7 @@ pub fn builtin_bezel_offered(platform: Platform, panel: (u32, u32)) -> bool {
         }
         Platform::Gba => !screen_fits(platform, panel),
         // Beside a 4:3 picture, or under it on a narrower screen.
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::NeoGeo | Platform::Pce => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::NeoGeo | Platform::Arcade | Platform::Pce => {
             a > 4.0 / 3.0 * 1.01 || 1.0 - a / (4.0 / 3.0) >= BAND_ROOM
         }
         // Watomsk's beside or under, or slot.'s own.

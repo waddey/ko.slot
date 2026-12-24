@@ -390,7 +390,7 @@ impl Bezel {
             Platform::Lynx => &Self::LYNX,
             Platform::Pokemini => &Self::POKEMINI,
             Platform::Pico8 => &Self::PICO8,
-            Platform::NeoGeo => &Self::NEOGEO,
+            Platform::NeoGeo | Platform::Arcade => &Self::NEOGEO,
             Platform::Pce => &Self::PCE,
             // An Android game draws itself: no overlay.
             Platform::Android => &[Bezel::None],

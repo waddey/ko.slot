@@ -39,7 +39,7 @@ fn pack(platform: Platform) -> &'static [u8] {
         // nothing): no pack, so no game offers any.
         Platform::Ngp => &[],
         // Handy, Beetle Lynx, PokeMini and fake-08 apply none either.
-        Platform::Lynx | Platform::Pokemini | Platform::Pico8 => &[],
+        Platform::Lynx | Platform::Pokemini | Platform::Pico8 | Platform::Arcade => &[],
         // PC Engine: Beetle PCE Fast's codes (Beetle PCE, the SuperGrafx
         // games' core, applies none).
         Platform::Pce => include_bytes!("../cheats/pce.cht.z"),

@@ -341,7 +341,7 @@ fn outlines(platform: Platform) -> Vec<(&'static str, Outline)> {
         Platform::Lynx => &[("Lynx", Outline::Lynx)][..],
         Platform::Pokemini => &[("Pokemon mini", Outline::PokemonMini)][..],
         Platform::Pico8 => &[("PICO-8", Outline::Pico8)][..],
-        Platform::NeoGeo => &[("Neo Geo", Outline::NeoGeo)][..],
+        Platform::NeoGeo | Platform::Arcade => &[("Neo Geo", Outline::NeoGeo)][..],
         Platform::Pce => &[("HuCard", Outline::Pce)][..],
         Platform::Android => &[("Android", Outline::Android)][..],
         Platform::Gba => &[][..],
@@ -445,6 +445,7 @@ pub(super) fn search_platforms(platform: Platform) -> &'static [&'static str] {
         Platform::Pokemini => &["POKEMINI"],
         Platform::Pico8 => &["PICO8"],
         Platform::NeoGeo => &["NEOGEO"],
+        Platform::Arcade => &["ARCADE", "NEOGEO"],
         Platform::Pce => &["PCE"],
         Platform::Android => &["ANDROID"],
     }
