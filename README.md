@@ -6,7 +6,7 @@
 
 An unofficial Android port of [slot.](https://slot-cfw.fyi/#hero). Games appear as cartridges on a shelf: pick one, insert it and play.
 
-**[Download the latest version](https://github.com/Baggio94/slot-for-android/releases/latest)** · **[Read the Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
+**[Download the latest version](https://github.com/waddey/slot-for-android-lowram/releases/latest)** · **[Read the Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
 
 ---
 
@@ -53,6 +53,19 @@ llvm-strip --strip-unneeded target/aarch64-linux-android/release/libslot_android
 
 ---
 
+## Dedicated Arcade Shelf (Full FinalBurn Neo)
+
+Release **[`v3.4.0-lowram-arcade`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram-arcade)** adds a dedicated **`ARCADE`** shelf on top of all low-RAM optimizations above.
+
+- **Full FBNeo core:** Replaced the stock `FinalBurn Neo (neogeo subset)` (8.8 MB) with the full official libretro nightly **`libfbneo_libretro.so`** (`arm64-v8a`, 81.3 MB uncompressed), enabling **CPS1, CPS2, CPS3, Capcom, Konami, Sega, Cave, Neo Geo**, and more.
+- **Code changes:** Added `Platform::Arcade` across `slot-store`, `slot-ui`, and `slot-android`, plus `Systems.ARCADE` and folder routing in `android/app/src/main/java/fyi/slot/konkr/` (`Systems.kt`, `RomLibrary.kt`). Reuses the Neo Geo shell/shader/bezel settings initially.
+- **Supported ROM folders:** `arcade`, `fbneo`, `cps1`, `cps2`, `cps3`, `mame` (`.zip` / `.7z` FBNeo-compatible sets — non-merged sets recommended).
+- **Routing:** Neo Geo sets stay on the **`NEOGEO`** shelf; non-Neo-Geo arcade sets route to **`ARCADE`** and do **not** require `neogeo.zip`.
+- **Side-by-side install:** The `v3.4.0-lowram-arcade` debug APK uses package ID **`fyi.slot.konkr.diag`**, so it installs alongside stock `fyi.slot.konkr` without touching existing saves or labels.
+- **Credits:** Thanks to **[FinalBurn Neo / Libretro](https://github.com/libretro/FBNeo)** for the full FBNeo core.
+
+---
+
 ## Why I made this port
 
 When I watched [Russ from Retro Game Corps showcase slot.](https://www.youtube.com/watch?v=vndbnpH0QoE&t=1167s), I thought it would be perfect for the KONKR Pocket Advance, a handheld I mostly use for Game Boy Advance games.
@@ -76,7 +89,7 @@ The port has since grown to other Android handhelds and more systems. The goal s
 
 ## Getting Started
 
-1. Download the APK from [Releases](https://github.com/Baggio94/slot-for-android/releases/latest) and install it on an Android handheld (Android 12 or later).
+1. Download the low-RAM APK or `libslot_android.so` from [Releases](https://github.com/waddey/slot-for-android-lowram/releases/latest) (on top of the upstream APK from [Baggio94/slot-for-android](https://github.com/Baggio94/slot-for-android/releases/latest) if using the drop-in `.so`) and install it on an Android handheld (Android 12 or later).
 2. Open slot., press **START → Library → Choose ROM Folder**, and select the games folder.
 3. Pick a cartridge, insert it, and play.
 
