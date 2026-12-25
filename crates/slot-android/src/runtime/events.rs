@@ -358,7 +358,7 @@ impl Engine {
         self.pending_game = None; self.screen_ready = None;
         // Preserve the final video texture for the original 160ms CRT
         // power-off before the mechanical 450ms cartridge ejection.
-        let was_direct = self.direct_play;
+        let was_direct = self.direct_play || KOTLIN_UI_MODE.load(Ordering::Acquire);
         if self.game.is_some() && !was_direct {
             // The game's start notice leaves now, not once Android
             // sees the shelf again: it reappeared there (beta16.1).

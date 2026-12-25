@@ -72,17 +72,18 @@ internal class KeyMapperOverlay(
     // Test tab live state
     private val testTiles = LinkedHashMap<String, TextView>()
     private val testReadout = TextView(context)
-    private var testStartHeldAt = 0L
+    private var testExitKeyHeldAt = 0L
     private val testExitRun = Runnable {
-        if (activeTab == Tab.TEST && testStartHeldAt > 0L) {
-            testStartHeldAt = 0L
+        if (activeTab == Tab.TEST && testExitKeyHeldAt > 0L) {
+            testExitKeyHeldAt = 0L
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            onClose()
+            switchTab(Tab.CONSOLE)
         }
     }
 
     // Console/Shortcuts interactive views
-    private val cardViews = ArrayList<Pair<View, () -> Unit>>()
+    private var activeScroll: ScrollView? = null
+    private val cardViews = ArrayList<Triple<View, () -> Unit, () -> Unit>>()
     private var captureModal: View? = null
     private var captureTarget: ((KeyTrigger) -> Unit)? = null
     private var captureReset: (() -> Unit)? = null
@@ -184,7 +185,7 @@ internal class KeyMapperOverlay(
         activeTab = tab
         selectedIndex = 0
         main.removeCallbacks(testExitRun)
-        testStartHeldAt = 0L
+        testExitKeyHeldAt = 0L
         renderActiveTab()
     }
 
@@ -206,6 +207,7 @@ internal class KeyMapperOverlay(
     private fun renderActiveTab() {
         updateTabBar()
         contentFrame.removeAllViews()
+        activeScroll = null
         cardViews.clear()
         testTiles.clear()
 
@@ -218,7 +220,7 @@ internal class KeyMapperOverlay(
 
     // --- TAB 1: SAFE BUTTON TESTER ---
     private fun renderTestTab() {
-        footerText.text = "Safe tester: buttons only light up here. Hold START (1s) or tap Done to exit."
+        footerText.text = "Safe tester: buttons only light up here. Hold B or START (0.8s) to return."
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
@@ -275,9 +277,13 @@ internal class KeyMapperOverlay(
 
     // --- TAB 2: CONSOLE BUTTONS & PRESETS ---
     private fun renderConsoleTab() {
-        footerText.text = "A: Rebind or apply preset  ·  L1/R1: Change console  ·  B: Close"
+        footerText.text = "A: Rebind / Preset  ·  X: Reset  ·  L1/R1: Console  ·  L2/R2: Tab  ·  B: Close"
         val scope = currentScope()
-        val scroll = ScrollView(context)
+        val scroll = ScrollView(context).apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        activeScroll = scroll
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         // Scope selector strip
@@ -340,7 +346,7 @@ internal class KeyMapperOverlay(
                 styleLabel(10.5f, ConsoleTheme.inkSecondary)
                 setPadding(0, dp(context, 2), 0, 0)
             })
-            cardViews.add(card to action)
+            cardViews.add(Triple(card, action, {}))
             presetsRow.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 if (rightMarginDp > 0) rightMargin = dp(context, rightMarginDp)
             })
@@ -390,7 +396,11 @@ internal class KeyMapperOverlay(
                     text = if (custom != null) "$value ★" else value
                     styleLabel(11.5f, if (custom != null) ConsoleTheme.accent else ConsoleTheme.inkSecondary, tabular = true)
                 })
-                cardViews.add(card to action)
+                val resetAction: () -> Unit = {
+                    keyEngine.clearPlatformButton(scope, btn)
+                    renderActiveTab()
+                }
+                cardViews.add(Triple(card, action, resetAction))
                 row.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
                     if (idx == 0) rightMargin = dp(context, 8)
                 })
@@ -405,8 +415,12 @@ internal class KeyMapperOverlay(
 
     // --- TAB 3: ESSENTIAL SHORTCUTS ---
     private fun renderShortcutsTab() {
-        footerText.text = "A: Rebind shortcut  ·  L1/R1: Switch tab  ·  B: Close"
-        val scroll = ScrollView(context)
+        footerText.text = "A: Rebind  ·  X: Clear  ·  L1/R1 or L2/R2: Tab  ·  B: Close"
+        val scroll = ScrollView(context).apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        activeScroll = scroll
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
         shortcuts.forEach { entry ->
@@ -446,7 +460,11 @@ internal class KeyMapperOverlay(
                 text = current
                 styleLabel(11.5f, if (current == "Unbound") ConsoleTheme.inkMuted else ConsoleTheme.accent, tabular = true)
             })
-            cardViews.add(card to action)
+            val resetAction: () -> Unit = {
+                keyEngine.clearGlobal(entry.action)
+                renderActiveTab()
+            }
+            cardViews.add(Triple(card, action, resetAction))
             col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 8) })
         }
 
@@ -465,7 +483,7 @@ internal class KeyMapperOverlay(
             text = "Reset All Shortcuts to Default"
             styleBody(13f, ConsoleTheme.danger, bold = true)
         })
-        cardViews.add(resetCard to resetAction)
+        cardViews.add(Triple(resetCard, resetAction, {}))
         col.addView(resetCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 6) })
 
         scroll.addView(col)
@@ -475,8 +493,29 @@ internal class KeyMapperOverlay(
 
     private fun updateCardFocus() {
         selectedIndex = selectedIndex.coerceIn(0, (cardViews.size - 1).coerceAtLeast(0))
-        cardViews.forEachIndexed { idx, (view, _) ->
+        cardViews.forEachIndexed { idx, (view, _, _) ->
             view.background = ConsoleTheme.cardBg(context, idx == selectedIndex, 10f)
+        }
+        val scroll = activeScroll ?: return
+        val target = cardViews.getOrNull(selectedIndex)?.first ?: return
+        target.post {
+            val content = scroll.getChildAt(0) ?: return@post
+            var top = 0
+            var node: View? = target
+            while (node != null && node !== content) {
+                top += node.top
+                node = node.parent as? View
+            }
+            val bottom = top + target.height
+            val sy = scroll.scrollY
+            val vh = scroll.height
+            if (vh <= 0) return@post
+            val pad = dp(context, 14)
+            if (top - pad < sy) {
+                scroll.smoothScrollTo(0, (top - pad).coerceAtLeast(0))
+            } else if (bottom + pad > sy + vh) {
+                scroll.smoothScrollTo(0, bottom + pad - vh)
+            }
         }
     }
 
@@ -579,13 +618,13 @@ internal class KeyMapperOverlay(
             }
             if (cap.pressed) {
                 testReadout.text = "Pressed: ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}  •  ${cap.deviceName}"
-                if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
-                    testStartHeldAt = System.currentTimeMillis()
+                if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START || cap.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+                    testExitKeyHeldAt = System.currentTimeMillis()
                     main.removeCallbacks(testExitRun)
-                    main.postDelayed(testExitRun, 1000L)
+                    main.postDelayed(testExitRun, 800L)
                 }
-            } else if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START) {
-                testStartHeldAt = 0L
+            } else if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START || cap.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+                testExitKeyHeldAt = 0L
                 main.removeCallbacks(testExitRun)
             }
             return
@@ -608,8 +647,10 @@ internal class KeyMapperOverlay(
             KeyTrigger.Axis(MotionEvent.AXIS_HAT_Y, true),
             KeyTrigger.Axis(MotionEvent.AXIS_Y, true) -> {
                 val step = if (activeTab == Tab.CONSOLE && selectedIndex >= 2) 2 else 1
-                if (selectedIndex + step < cardViews.size) {
-                    selectedIndex += step
+                val next = if (selectedIndex + step < cardViews.size) selectedIndex + step
+                else cardViews.lastIndex
+                if (next > selectedIndex && next >= 0) {
+                    selectedIndex = next
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     updateCardFocus()
                 }
@@ -654,6 +695,9 @@ internal class KeyMapperOverlay(
             KeyTrigger.Key(KeyEvent.KEYCODE_ENTER, 0),
             KeyTrigger.Key(KeyEvent.KEYCODE_DPAD_CENTER, 0) -> {
                 cardViews.getOrNull(selectedIndex)?.second?.invoke()
+            }
+            KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_X, 0) -> {
+                cardViews.getOrNull(selectedIndex)?.third?.invoke()
             }
             KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B, 0),
             KeyTrigger.Key(KeyEvent.KEYCODE_BACK, 0) -> {

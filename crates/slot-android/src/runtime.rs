@@ -170,7 +170,7 @@ enum Input {
 static INPUT: Mutex<VecDeque<Input>> = Mutex::new(VecDeque::new());
 static REQUEST: Mutex<Option<String>> = Mutex::new(None);
 /// True when the lightweight Kotlin console UI owns the home/menu surface.
-pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(false);
+pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(true);
 /// Settings > Systems > Android's options as MainAndroidGames reads them
 /// (settings::android_options).
 pub(crate) static ANDROID_OPTIONS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
@@ -1493,7 +1493,6 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
             2 => OFF_VALUE,
             _ => LOW_RAM_VALUES + 2,
         },
-        MODERN_UI_KEY => OFF_VALUE,
         crate::settings::VIGNETTE_NES_KEY..=crate::settings::CURVATURE_PCE_KEY => {
             let (platform, curve) = Settings::crt_platform(key)?;
             crt_line_value(scoped.crt_look(platform, curve))
@@ -1791,16 +1790,17 @@ fn settings_rows() -> &'static [usize] {
 /// Shelves (Scroll, Grid or Off), Status Bar (its page).
 /// 3.0 Test Shelf (156) left it in 3.0.0-lynxmini1: no test cart is left.
 /// Cart Shadow (189) left it in 3.3.0: always SOFT (Siham 2026-12-06).
-const INTERFACE_PAGE_ROWS: [usize; 9] = [85, 83, 86, 87, 177, 58, 204, 205, 207];
-const INTERFACE_PAGE_KEYS: [usize; 9] = [
+const INTERFACE_PAGE_ROWS: [usize; 8] = [85, 83, 86, 87, 177, 58, 204, 205];
+const INTERFACE_PAGE_KEYS: [usize; 8] = [
     18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX,
-    COMPACT_LABELS_KEY, EXTRA_KEYS_KEY, MODERN_UI_KEY,
+    COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
 ];
-/// Interface > Low-RAM Mode (kept for stable key indices; mode is automatic), Compact Labels, Extra Keys, Modern UI.
+/// Interface > Low-RAM Mode & Modern UI (kept for stable indices).
 #[allow(dead_code)]
 const LOW_RAM_MODE_KEY: usize = 210;
 const COMPACT_LABELS_KEY: usize = 211;
 const EXTRA_KEYS_KEY: usize = 212;
+#[allow(dead_code)]
 const MODERN_UI_KEY: usize = 213;
 /// Interface > Cart Shadow's value.
 const CART_SHADOW_KEY: usize = 177;
@@ -3719,6 +3719,20 @@ impl Engine {
         self.frame_delay.reset();
         // Shelf mode is not emulation: do not merge idle UI into game phases.
         FRAME_PHASE_PROBE.with(|probe| *probe.borrow_mut() = None);
+        if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+            let commands = [Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: out_w() as f32,
+                h: OUT_H as f32,
+                colour: [14.0 / 255.0, 16.0 / 255.0, 20.0 / 255.0, 1.0],
+            }];
+            self.gpu.fit(self.size);
+            self.gpu.begin_frame();
+            self.gpu.draw_list(&commands);
+            self.gpu.end_frame(self.size);
+            return;
+        }
         let ms = self.born.elapsed().as_millis() as u64;
         // A refusal is a 300ms effect, not a persistent render mode.
         // Previously a single SELECT on a single-core cart left Some forever,

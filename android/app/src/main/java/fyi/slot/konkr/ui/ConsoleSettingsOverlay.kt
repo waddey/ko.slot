@@ -36,7 +36,6 @@ internal class ConsoleSettingsOverlay(
     private val onCheckUpdates: () -> Unit,
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
-    private val onSwitchToClassicUi: () -> Unit,
     private val onClose: () -> Unit,
 ) : FrameLayout(context) {
 
@@ -147,7 +146,11 @@ internal class ConsoleSettingsOverlay(
         }
         rightPane.addView(rightHeading)
         rightBox.orientation = LinearLayout.VERTICAL
-        rightScroll.addView(rightBox)
+        rightScroll.apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            addView(rightBox)
+        }
         rightPane.addView(rightScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(rightPane, LinearLayout.LayoutParams(0, -1, 1f))
 
@@ -268,18 +271,6 @@ internal class ConsoleSettingsOverlay(
                         interactive = false,
                     )
                 )
-                rightRows.add(
-                    SettingRow(
-                        title = "UI Mode",
-                        subtitle = "Kotlin Lite uses 0 FPS idle. Switch back anytime via Settings › Interface › Modern Kotlin UI.",
-                        value = "MODERN → CLASSIC",
-                        valueColor = ConsoleTheme.warning,
-                        action = {
-                            ConsoleStore.setModernUiEnabled(context, false)
-                            onSwitchToClassicUi()
-                        },
-                    )
-                )
                 rightRows.add(SettingRow("Clear Thumbnail Cache", "Frees up to 12 MB of decoded cover art", "CLEAR", ConsoleTheme.inkSecondary) {
                     onClearArtCache()
                     note("Art cache cleared")
@@ -371,8 +362,9 @@ internal class ConsoleSettingsOverlay(
                     val bottom = target.bottom
                     val sy = rightScroll.scrollY
                     val vh = rightScroll.height
-                    if (top < sy) rightScroll.smoothScrollTo(0, (top - dp(context, 10)).coerceAtLeast(0))
-                    else if (bottom > sy + vh) rightScroll.smoothScrollTo(0, bottom - vh + dp(context, 10))
+                    val pad = dp(context, 14)
+                    if (top - pad < sy) rightScroll.smoothScrollTo(0, (top - pad).coerceAtLeast(0))
+                    else if (bottom + pad > sy + vh) rightScroll.smoothScrollTo(0, bottom + pad - vh)
                 }
             }
         }

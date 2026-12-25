@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import fyi.slot.konkr.ui.ConsoleTheme
 
 /**
  * RetroAchievements status in Slot's actual OFL label font and flat charcoal
@@ -27,10 +28,10 @@ internal class RaPanelDialog(
     private val onSignOut: () -> Unit,
     private val onDismiss: () -> Unit = {},
 ) {
-    private val ink = SlotUi.menuInk
-    private val muted = SlotUi.menuMuted
-    private val border = SlotUi.menuRule
-    private val font: Typeface by lazy { SlotUi.font(activity) }
+    private val ink = ConsoleTheme.ink
+    private val muted = ConsoleTheme.inkSecondary
+    private val border = ConsoleTheme.border
+    private val font: Typeface by lazy { ConsoleTheme.medium() }
     private fun dp(x: Int): Int = (x * activity.resources.displayMetrics.density + .5f).toInt()
     private val dialog: Dialog = object : Dialog(
         activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen
@@ -82,11 +83,11 @@ internal class RaPanelDialog(
     private lateinit var scroll: ScrollView
 
     private fun text(message: String, px: Float, color: Int = ink) = TextView(activity).apply {
-        this.text = message.uppercase(java.util.Locale.ROOT)
+        this.text = message
         this.typeface = font
         this.textSize = px
         this.setTextColor(color)
-        this.letterSpacing = 0.08f
+        this.letterSpacing = 0.01f
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL
     }
@@ -117,14 +118,14 @@ internal class RaPanelDialog(
     private fun badgeProgress(percent: Int?) {
         val pct = percent?.coerceIn(0, 100)
         val rail = FrameLayout(activity).apply {
-            setBackgroundColor(SlotUi.menuRule)
-            minimumHeight = dp(7)
+            background = ConsoleTheme.pillBg(activity, ConsoleTheme.surfaceElevated, ConsoleTheme.border, 1f)
+            minimumHeight = dp(8)
         }
         val fill = View(activity).apply {
-            setBackgroundColor(SlotUi.menuInk)
+            background = ConsoleTheme.pillBg(activity, ConsoleTheme.accent)
         }
-        rail.addView(fill, FrameLayout.LayoutParams(0, dp(7), Gravity.START))
-        content.addView(rail, LinearLayout.LayoutParams(-1, dp(7)).apply {
+        rail.addView(fill, FrameLayout.LayoutParams(0, dp(8), Gravity.START))
+        content.addView(rail, LinearLayout.LayoutParams(-1, dp(8)).apply {
             topMargin = dp(4)
             bottomMargin = dp(8)
         })
@@ -138,15 +139,16 @@ internal class RaPanelDialog(
     fun show() {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(SlotUi.menuPixel(activity, 32),
-                SlotUi.menuPixel(activity, 20),
-                SlotUi.menuPixel(activity, 32), dp(12))
-            setBackgroundColor(SlotUi.menuBackground)
+            setPadding(dp(26), dp(20), dp(26), dp(14))
+            setBackgroundColor(ConsoleTheme.bg)
         }
-        root.addView(SlotUi.menuHeader(activity, "ACHIEVEMENTS & ACCOUNT"),
-            LinearLayout.LayoutParams(-1, SlotUi.menuPixel(activity, 50)))
-        root.addView(View(activity), LinearLayout.LayoutParams(-1,
-            SlotUi.menuPixel(activity, 18)))
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ConsoleTheme.flatBox(activity, ConsoleTheme.surface, 16f, ConsoleTheme.borderStrong, 1f)
+            setPadding(dp(22), dp(18), dp(22), dp(12))
+        }
+        card.addView(SlotUi.menuHeader(activity, "ACHIEVEMENTS & ACCOUNT"),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         scroll = ScrollView(activity).apply {
             isFillViewport = false
             isFocusable = false
@@ -156,15 +158,7 @@ internal class RaPanelDialog(
         }
         content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            // Heading's pre-rasterized PNG has a 20px left transparent
-            // gutter, scaled by 0.79 = ~16 native pixels. Native menu
-            // labels have the SAME raster gutter, TextViews do not.
-            // Thus: 16px (visible heading) + 5px (original Slot offset)
-            // places actual RA letters at x=53 vs heading letters x=48.
-            // Keep the previous right padding for value-column width.
-            val visibleHeadingGutter = SlotUi.menuPixel(activity, 16)
-            val inset = visibleHeadingGutter + SlotUi.menuEntryInset(activity)
-            setPadding(inset, dp(14), SlotUi.menuEntryInset(activity), dp(10))
+            setPadding(dp(2), dp(4), dp(2), dp(8))
         }
         // Account information must be visible immediately, even while the
         // first cache diagnostics pass is scanning 115+ ROM definitions.
@@ -173,12 +167,12 @@ internal class RaPanelDialog(
         loading = text("LOADING…", 12.5f, muted)
         content.addView(loading)
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(separator(), LinearLayout.LayoutParams(-1, dp(1)))
+        card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.addView(separator(), LinearLayout.LayoutParams(-1, dp(1)))
         actions = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
         // One concise fixed footer. Controller shortcuts do not take D-pad
         // focus; ↑/↓ are reserved exclusively for scrolling statistics.
@@ -192,9 +186,10 @@ internal class RaPanelDialog(
                 isClickable = true
                 setOnClickListener { callback() }
             }
-            actions.addView(hint, LinearLayout.LayoutParams(0, dp(39), 1f))
+            actions.addView(hint, LinearLayout.LayoutParams(0, dp(36), 1f))
         }
-        root.addView(actions)
+        card.addView(actions)
+        root.addView(card, LinearLayout.LayoutParams(-1, -1))
         dialog.setContentView(root)
         dialog.setOnDismissListener { onDismiss() }
         dialog.show()

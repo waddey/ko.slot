@@ -19,12 +19,10 @@ internal object ConsoleStore {
     private const val FAVORITES_FILE = "konkr-favorites.json"
     private const val RECENTS_FILE = "konkr-recents.json"
 
-    fun isModernUiEnabled(context: Context): Boolean =
-        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MODERN_UI, true)
+    fun isModernUiEnabled(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
-    fun setModernUiEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_MODERN_UI, enabled).apply()
+    fun setModernUiEnabled(@Suppress("UNUSED_PARAMETER") context: Context, @Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+        // Classic Cartridge UI has been retired; slot. Lite always runs the pure-Kotlin UI.
     }
 
     fun isHapticEnabled(context: Context): Boolean =

@@ -72,18 +72,6 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
         onCheckUpdates = { slotUpdater.check(true) },
         onInstallUpdate = { installUpdate() },
         onOpenRa = { openRetroAchievementsAccount() },
-        onSwitchToClassicUi = {
-            SlotToast.makeText(this, "Restarting in Classic Cartridge UI…", Toast.LENGTH_SHORT).show()
-            uiHandler.postDelayed({
-                if (!isDestroyed) {
-                    val restart = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    }
-                    if (restart != null) startActivity(restart)
-                    finish()
-                }
-            }, 250L)
-        },
     )
     consoleShell = shell
     frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
@@ -132,23 +120,9 @@ internal fun MainActivity.ensureGlSurface() {
     frame.addView(view.surfaceView, 0, FrameLayout.LayoutParams(-1, -1))
 }
 
-internal fun MainActivity.switchToModernUi() {
-    ConsoleStore.setModernUiEnabled(this, true)
-    nativeSetKotlinUi(true)
-    SlotToast.makeText(this, "Switching to slot. Lite Kotlin UI…", Toast.LENGTH_SHORT).show()
-    uiHandler.postDelayed({
-        if (!isDestroyed) {
-            val restart = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            }
-            if (restart != null) startActivity(restart)
-            finish()
-        }
-    }, 220L)
-}
-
 private var pendingWarmUri: String? = null
 private var warmDebounceRun: Runnable? = null
+private var modernSelectHeld: Boolean = false
 
 internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
     if (uri == pendingWarmUri || glGameSessionActive) return
@@ -248,6 +222,7 @@ internal fun MainActivity.returnToConsoleUi() {
 
     glGameSessionActive = false
     glGameHasStarted = false
+    modernSelectHeld = false
     activeGamePlatform = null
     activeGameTitle = ""
 
@@ -295,12 +270,6 @@ internal fun MainActivity.showInGameMenu() {
             inGameKeyMapper = mapper
             frame.addView(mapper, FrameLayout.LayoutParams(-1, -1))
         },
-        onOpenNativeMenu = {
-            hideInGameMenu(resumeGame = true)
-            nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, true)
-            nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, false)
-            wakeCarouselRender()
-        },
         onSaveAndExit = {
             hideInGameMenu(resumeGame = true)
             nativeExitGame()
@@ -330,14 +299,17 @@ internal fun MainActivity.hideInGameMenu(resumeGame: Boolean = true) {
 /** Route hardware KeyEvents through the universal ConsoleKeyEngine when Modern UI is active. */
 internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed: Boolean): Boolean {
     if (!modernUiActive) return false
-    // 1. Live Key Detector / Mapper captures EVERY physical keyCode and scanCode
+    // 1. Live Key Detector / Mapper captures EVERY physical keyCode and scanCode (including raw 753/754)
     if (keyEngine.captureKeyEvent(event)) return true
 
-    val trigger = KeyTrigger.fromKeyEvent(keyCode, event.scanCode)
+    // Normalize Ayaneo Space extra key (753/754) to SELECT everywhere outside key capture/testing
+    val isSpaceAsSelect = LowRamPrefs.isAyaneoExtraKey(keyCode, event)
+    val effectiveCode = if (isSpaceAsSelect) KeyEvent.KEYCODE_BUTTON_SELECT else keyCode
+    val trigger = KeyTrigger.fromKeyEvent(effectiveCode, if (isSpaceAsSelect) 0 else event.scanCode)
 
     // 2. Active in-game overlays
     inGameMenu?.let { menu ->
-        if (pressed && event.repeatCount == 0) menu.handleKey(keyCode)
+        if (pressed && event.repeatCount == 0) menu.handleKey(effectiveCode)
         return true
     }
     if (inGameKeyMapper != null) return true
@@ -346,31 +318,52 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
     val shell = consoleShell
     if (!glGameSessionActive && shell != null) {
         if (shell.isSearchFocused()) {
-            if (pressed && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B)) {
-                shell.handleKeyCode(keyCode)
+            if (pressed && (effectiveCode == KeyEvent.KEYCODE_BACK || effectiveCode == KeyEvent.KEYCODE_BUTTON_B ||
+                    effectiveCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                shell.handleKeyCode(effectiveCode)
                 return true
             }
             return false // let EditText handle typing
         }
         if (!pressed) return true
-        // Allow smooth D-pad hold repeat on the home grid
-        if (keyCode in setOf(
+        // Allow smooth D-pad hold repeat on the home grid & overlays
+        if (effectiveCode in setOf(
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             )
         ) {
-            return shell.handleKeyCode(keyCode)
+            return shell.handleKeyCode(effectiveCode)
         }
         if (event.repeatCount > 0) return true
         val swap = ConsoleStore.isSwapAb(this)
         val action = keyEngine.matchUiAction(trigger, swapAb = swap)
         if (action != null && shell.handleAction(action)) return true
-        return shell.handleKeyCode(keyCode)
+        return shell.handleKeyCode(effectiveCode)
     }
 
-    // 4. Actively playing a retro game: check in-game hotkeys, then apply per-platform remap
+    // 4. Actively playing a retro game: SELECT/Space combos, hotkeys, and per-platform remaps
     if (glGameSessionActive) {
+        if (effectiveCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            modernSelectHeld = pressed
+            if (isSpaceAsSelect) {
+                EmulationDiagnostics.input(keyCode, pressed, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+                wakeCarouselRender()
+                sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, pressed, false)
+                return true
+            }
+            return false
+        }
         if (pressed && event.repeatCount == 0) {
+            if (modernSelectHeld && effectiveCode == KeyEvent.KEYCODE_BUTTON_X) {
+                modernSelectHeld = false
+                showInGameMenu()
+                return true
+            }
+            if (modernSelectHeld && effectiveCode == KeyEvent.KEYCODE_BUTTON_START) {
+                modernSelectHeld = false
+                nativeExitGame()
+                return true
+            }
             when (keyEngine.matchInGameAction(trigger)) {
                 ConsoleAction.PAUSE_MENU -> {
                     showInGameMenu()
@@ -383,8 +376,8 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
                 else -> {}
             }
         }
-        val mapped = keyEngine.remapForPlatform(activeGamePlatform, trigger, keyCode)
-        if (mapped != keyCode && readsKey(mapped)) {
+        val mapped = keyEngine.remapForPlatform(activeGamePlatform, trigger, effectiveCode)
+        if ((mapped != keyCode) && readsKey(mapped)) {
             EmulationDiagnostics.input(keyCode, pressed, event, mapped)
             wakeCarouselRender()
             sendKey(event, mapped, pressed, fromStick(event))

@@ -14,6 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
+import fyi.slot.konkr.ui.ConsoleTheme
 import java.util.Locale
 
 /**
@@ -23,21 +24,18 @@ import java.util.Locale
  * intentionally remain owned by Android / upstream Studio.
  */
 internal object SlotUi {
-    val background: Int = Color.rgb(23, 22, 25)
-    @Volatile var menuBackground: Int = Color.rgb(32, 32, 36)
+    val background: Int = ConsoleTheme.bg
+    @Volatile var menuBackground: Int = ConsoleTheme.bg
         private set
-    val surface: Int = Color.rgb(37, 36, 43)
-    @Volatile var selected: Int = Color.rgb(60, 60, 68)
+    val surface: Int = ConsoleTheme.surface
+    @Volatile var selected: Int = ConsoleTheme.focusFill
         private set
-    val ink: Int = Color.rgb(246, 244, 239)
-    val muted: Int = Color.rgb(174, 171, 180)
-    val rule: Int = Color.rgb(91, 89, 96)
-    val accent: Int = Color.rgb(210, 188, 134)
-    val error: Int = Color.rgb(241, 160, 146)
+    val ink: Int = ConsoleTheme.ink
+    val muted: Int = ConsoleTheme.inkSecondary
+    val rule: Int = ConsoleTheme.border
+    val accent: Int = ConsoleTheme.accent
+    val error: Int = ConsoleTheme.danger
 
-    /** The menu pages' text (Apps, RetroAchievements, the dialogs): white,
-     * or dark on Light's and Original's light grounds. Toasts and the shelf's
-     * indicators keep `ink`. */
     @Volatile var menuInk: Int = ink
         private set
     @Volatile var menuMuted: Int = muted
@@ -46,21 +44,16 @@ internal object SlotUi {
         private set
     @Volatile var menuSurface: Int = surface
         private set
-    /** A text box's ground: Dark's own grey, or on a light theme a lighter
-     * shade of its ground under the dark text (Siham 2026-12-06). */
-    @Volatile var menuField: Int = surface
+    @Volatile var menuField: Int = ConsoleTheme.surfaceElevated
         private set
-    /** Set while the text is dark: Slot's white-rastered faces redrawn from
-     * the ground (dark) to the ink (light), as the native Draw::Ink does. */
     @Volatile var menuInkFilter: android.graphics.ColorFilter? = null
         private set
 
     /** An Apps tile or the Set as Home button: Dark's own greys, else the
      * theme's bar (chosen) on its tiles. */
     fun appTile(chosen: Boolean, home: Boolean = false): Int = when {
-        menuSurface != surface -> if (chosen) selected else menuSurface
-        home -> if (chosen) Color.rgb(89, 87, 102) else Color.rgb(56, 55, 64)
-        else -> if (chosen) Color.rgb(68, 66, 77) else Color.rgb(37, 36, 43)
+        home -> if (chosen) ConsoleTheme.focusFill else ConsoleTheme.surfaceElevated
+        else -> if (chosen) ConsoleTheme.focusFill else ConsoleTheme.surface
     }
 
     private fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
@@ -68,49 +61,16 @@ internal object SlotUi {
         (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
         (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
 
-    /** Rust publishes the active theme, including custom colours, OLED,
-     * Light and Original. `darkInk`: the RGB of the menus' dark text, or -1. */
-    fun updateMenuPalette(packed: Long, darkInk: Int = -1) {
-        val ground = 0xff000000.toInt() or ((packed ushr 24).toInt() and 0xffffff)
-        val pill = 0xff000000.toInt() or (packed.toInt() and 0xffffff)
-        if (ground == menuBackground && pill == selected &&
-            (darkInk == -1) == (menuInkFilter == null) &&
-            (darkInk == -1 || (0xff000000.toInt() or darkInk) == menuInk)) return
-        menuBackground = ground
-        selected = pill
-        if (darkInk == -1) {
-            menuInk = ink
-            menuMuted = muted
-            menuRule = rule
-            // Dark and OLED keep their tiles; Original's dark plastics tint theirs.
-            menuSurface = if (ground == Color.rgb(32, 32, 36) || ground == Color.BLACK) surface
-                else blend(ground, pill, .45f)
-            menuField = menuSurface
-            menuInkFilter = null
-        } else {
-            val dark = 0xff000000.toInt() or darkInk
-            menuInk = dark
-            menuMuted = blend(dark, ground, .38f)
-            menuRule = blend(dark, ground, .7f)
-            menuSurface = blend(ground, Color.BLACK, .06f)
-            menuField = blend(ground, Color.WHITE, .55f)
-            val k = floatArrayOf(Color.red(dark) - Color.red(ground).toFloat(),
-                Color.green(dark) - Color.green(ground).toFloat(),
-                Color.blue(dark) - Color.blue(ground).toFloat())
-            val paper = floatArrayOf(Color.red(ground).toFloat(), Color.green(ground).toFloat(),
-                Color.blue(ground).toFloat())
-            val luma = floatArrayOf(.299f, .587f, .114f)
-            menuInkFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(
-                FloatArray(20) { i ->
-                    val (row, col) = i / 5 to i % 5
-                    when {
-                        row == 3 -> if (col == 3) 1f else 0f
-                        col < 3 -> k[row] / 255f * luma[col]
-                        col == 4 -> paper[row]
-                        else -> 0f
-                    }
-                }))
-        }
+    /** Retained for compatibility with Rust palette notifications; Minimal Flat Dark stays consistent. */
+    fun updateMenuPalette(@Suppress("UNUSED_PARAMETER") packed: Long, @Suppress("UNUSED_PARAMETER") darkInk: Int = -1) {
+        menuBackground = ConsoleTheme.bg
+        selected = ConsoleTheme.focusFill
+        menuInk = ConsoleTheme.ink
+        menuMuted = ConsoleTheme.inkSecondary
+        menuRule = ConsoleTheme.border
+        menuSurface = ConsoleTheme.surface
+        menuField = ConsoleTheme.surfaceElevated
+        menuInkFilter = null
     }
 
     @Volatile private var legendSplits: Map<String, Int>? = null
@@ -144,15 +104,15 @@ internal object SlotUi {
     }
 
     fun rowBackground(context: Context, focused: Boolean): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(if (focused) selected else Color.TRANSPARENT)
-            cornerRadius = menuPixel(context, 11).toFloat()
+        if (focused) {
+            ConsoleTheme.flatBox(context, ConsoleTheme.focusFill, 10f, ConsoleTheme.focusRing, 1.5f)
+        } else {
+            ConsoleTheme.flatBox(context, Color.TRANSPARENT, 10f)
         }
 
     fun menuHeader(context: Context, title: String): View =
         android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            // Where the window opens from, as the native pages' paths.
             val path = when (title.uppercase(Locale.ROOT)) {
                 "APPS", "RETROACHIEVEMENTS" -> "MENU"
                 "ROMM", "SLOT. FOLDER", "OLD SLOT FOLDER", "BIOS FOLDER" -> "MENU › LIBRARY"
@@ -161,29 +121,21 @@ internal object SlotUi {
                 "SAVES ALREADY IN THIS FOLDER", "STATES ALREADY IN THIS FOLDER" ->
                     "LIBRARY › SAVES & STATES"
                 "SLEEP WHEN CLOSED" -> "SETTINGS › HANDHELD"
-                // A game starting from the shelf.
-                else -> "slot."
+                else -> "SLOT. LITE"
             }
-            addView(label(context, path, 13f, menuInk).apply {
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, menuPixel(context, 13).toFloat())
-                letterSpacing = .15f
-                alpha = .5f
-                setPadding(menuPixel(context, 12), 0, 0, 0)
-            }, android.widget.LinearLayout.LayoutParams(-1, menuPixel(context, 18)))
+            addView(TextView(context).apply {
+                text = path
+                typeface = ConsoleTheme.semiBold()
+                textSize = 10.5f
+                letterSpacing = 0.08f
+                includeFontPadding = false
+                setTextColor(ConsoleTheme.accent)
+            }, android.widget.LinearLayout.LayoutParams(-1, -2))
             addView(menuHeading(context, title),
-                android.widget.LinearLayout.LayoutParams(-1, menuPixel(context, 32)))
+                android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 2) })
         }
 
-    @Volatile private var cachedFont: Typeface? = null
-
-    fun font(context: Context): Typeface {
-        cachedFont?.let { return it }
-        val typeface = runCatching {
-            Typeface.createFromAsset(context.applicationContext.assets, "label.ttf")
-        }.getOrElse { Typeface.create("sans-serif-condensed", Typeface.BOLD) }
-        cachedFont = typeface
-        return typeface
-    }
+    fun font(@Suppress("UNUSED_PARAMETER") context: Context): Typeface = ConsoleTheme.medium()
 
     fun dp(context: Context, amount: Int): Int =
         (context.resources.displayMetrics.density * amount + 0.5f).toInt()
@@ -222,20 +174,22 @@ internal object SlotUi {
         context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) } / 480f
 
     fun plate(context: Context, fill: Int = surface, focused: Boolean = false): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(fill)
-            cornerRadius = dp(context, 4).toFloat()
-            setStroke(dp(context, if (focused) 2 else 1), if (focused) ink else rule)
-        }
+        ConsoleTheme.flatBox(
+            context,
+            fill,
+            10f,
+            if (focused) ConsoleTheme.focusRing else ConsoleTheme.border,
+            if (focused) 2f else 1f,
+        )
 
     fun label(
         context: Context, value: String, sp: Float = 13f,
         color: Int = ink, upper: Boolean = true,
     ): TextView = TextView(context).apply {
-        text = if (upper) value.uppercase(Locale.ROOT) else value
-        typeface = font(context)
+        text = value
+        typeface = if (upper) ConsoleTheme.semiBold() else ConsoleTheme.medium()
         textSize = sp
-        letterSpacing = .09f
+        letterSpacing = if (upper) 0.03f else 0.01f
         includeFontPadding = false
         setTextColor(color)
         gravity = Gravity.CENTER_VERTICAL
@@ -252,110 +206,78 @@ internal object SlotUi {
         (px * canvasScale(context) + .5f).toInt()
 
     /** Native Slot menu headings start at x=32; entries begin at x=37. */
-    fun menuEntryInset(context: Context): Int = menuPixel(context, 5)
+    fun menuEntryInset(context: Context): Int = dp(context, 2)
 
-    fun menuHeading(context: Context, title: String): View {
-        val asset: String? = Headings.asset(title)
-        val image = asset?.let { file ->
-            runCatching {
-                context.assets.open("apps_controls/$file").use {
-                    BitmapFactory.decodeStream(it)
-                }
-            }.getOrNull()
-        }
-        // A title without its picture (none should be): Android's text.
-        if (image == null) return label(context, title, 16f, menuInk).apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, menuPixel(context, 26).toFloat())
-            setPadding(menuPixel(context, 16), 0, 0, 0)
-        }
-        return android.widget.FrameLayout(context).apply {
-            addView(ImageView(context).apply {
-                setImageBitmap(image)
-                scaleType = ImageView.ScaleType.FIT_XY
-                alpha = 1f
-                colorFilter = menuInkFilter
-            }, android.widget.FrameLayout.LayoutParams(
-                menuPixel(context, (image.width * .79f / LEGEND_DENSITY).toInt()),
-                menuPixel(context, (image.height * .79f / LEGEND_DENSITY).toInt()),
-                Gravity.START or Gravity.TOP))
-        }
+    fun menuHeading(context: Context, title: String): View = TextView(context).apply {
+        text = title.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+        typeface = ConsoleTheme.bold()
+        textSize = 20f
+        includeFontPadding = false
+        setTextColor(ConsoleTheme.ink)
+        gravity = Gravity.CENTER_VERTICAL
     }
 
     fun button(context: Context, value: String, onClick: () -> Unit): TextView =
-        label(context, value, 13f).apply {
+        TextView(context).apply {
+            text = value
+            typeface = ConsoleTheme.semiBold()
+            textSize = 13f
+            setTextColor(ConsoleTheme.ink)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
             minHeight = dp(context, 41)
-            setPadding(dp(context, 11), dp(context, 7), dp(context, 11), dp(context, 7))
-            background = plate(context)
+            setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+            background = plate(context, ConsoleTheme.surfaceElevated, false)
             setOnFocusChangeListener { view, focused ->
-                view.background = plate(context, if (focused) selected else surface, focused)
+                view.background = plate(context, if (focused) ConsoleTheme.focusFill else ConsoleTheme.surfaceElevated, focused)
             }
             setOnClickListener { onClick() }
         }
 
-    /** Controller-key legend with a real Slot-font cream keycap, not Unicode. */
+    /** Modern SVG controller button legend matching ConsoleShellView. */
     fun hint(context: Context, key: String, action: String): android.widget.LinearLayout =
         android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            val cap = label(context, key, 12f, menuBackground).apply {
-                gravity = Gravity.CENTER
-                minWidth = dp(context, 23)
-                minHeight = dp(context, 21)
-                setPadding(dp(context, 5), 0, dp(context, 5), 0)
-                setBackgroundColor(menuInk)
+            val iconRes = when (key.uppercase(Locale.ROOT)) {
+                "A" -> R.drawable.ic_btn_a
+                "B" -> R.drawable.ic_btn_b
+                "X" -> R.drawable.ic_btn_x
+                "Y" -> R.drawable.ic_btn_y
+                "L1" -> R.drawable.ic_btn_l1
+                "R1" -> R.drawable.ic_btn_r1
+                "L2" -> R.drawable.ic_btn_l2
+                "R2" -> R.drawable.ic_btn_r2
+                "START" -> R.drawable.ic_btn_start
+                "SELECT" -> R.drawable.ic_btn_select
+                "SWAP", "LEFT RIGHT", "DPAD" -> R.drawable.ic_btn_dpad
+                else -> 0
             }
-            addView(cap)
-            val name = label(context, action, 12f, menuMuted).apply {
-                setPadding(dp(context, 7), 0, 0, 0)
+            if (iconRes != 0) {
+                addView(ConsoleTheme.iconView(context, iconRes, 18, ConsoleTheme.inkSecondary))
+            } else {
+                addView(TextView(context).apply {
+                    text = key
+                    typeface = ConsoleTheme.semiBold()
+                    textSize = 10.5f
+                    setTextColor(ConsoleTheme.ink)
+                    background = ConsoleTheme.pillBg(context, ConsoleTheme.surfaceElevated, ConsoleTheme.borderStrong, 1f)
+                    setPadding(dp(context, 7), dp(context, 2), dp(context, 7), dp(context, 2))
+                })
+            }
+            val name = TextView(context).apply {
+                text = action.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                typeface = ConsoleTheme.medium()
+                textSize = 11.5f
+                setTextColor(ConsoleTheme.inkSecondary)
+                setPadding(dp(context, 6), 0, 0, 0)
             }
             addView(name)
         }
 
-    /** The same upstream-rastered keycaps used by the native Slot renderer.
-     * Assets are generated at APK build-time by export_apps_legend.rs.
-     * Retain the label-font approximation only as a safe asset fallback.
-     */
-    fun nativeHint(context: Context, key: String, action: String): View {
-        val assetName = when (key.uppercase(Locale.ROOT) to action.uppercase(Locale.ROOT)) {
-            "A" to "SELECT" -> "select.png"
-            "B" to "BACK" -> "back.png"
-            "START" to "REFRESH" -> "refresh.png"
-            "START" to "CLOSE" -> "start-close.png"
-            "B" to "SELECT" -> "b-select.png"
-            "A" to "BACK" -> "a-back.png"
-            "START" to "ACTIONS" -> "start-actions.png"
-            "SELECT" to "MODE" -> "select-mode.png"
-            "SWAP" to "MOVE" -> "arrows-move.png"
-            "SWAP" to "SWAP" -> "arrows-swap.png"
-            "SWAP" to "CHANGE" -> "change.png"
-            "X" to "SIGN OUT" -> "sign-out.png"
-            "L1" to "PAIRING CODE" -> "l1-pairing-code.png"
-            "R1" to "ACCOUNT" -> "r1-account.png"
-            "LEFT RIGHT" to "CHANGE" -> "change.png"
-            else -> return hint(context, key, action)
-        }
-        val image = runCatching {
-            context.assets.open("apps_controls/$assetName").use { BitmapFactory.decodeStream(it) }
-        }.getOrNull() ?: return hint(context, key, action)
-        val scale = canvasScale(context).coerceIn(1f, 4f) / LEGEND_DENSITY
-        // A centered container allows weighted RA footer cells and larger
-        // Cart Studio bars without stretching upstream's exact 24px raster.
-        return android.widget.FrameLayout(context).apply {
-            contentDescription = "$key $action"
-            addView(ImageView(context).apply {
-                setImageBitmap(inkedLegend(context, assetName, image))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                isClickable = false
-            }, android.widget.FrameLayout.LayoutParams(
-                (image.width * scale).toInt().coerceAtLeast(1),
-                (image.height * scale).toInt().coerceAtLeast(1),
-                Gravity.CENTER
-            ))
-        }
-    }
+    /** Always render crisp SVG button legends (no legacy PNG sprites). */
+    fun nativeHint(context: Context, key: String, action: String): View = hint(context, key, action)
 
 
     /** The keyboard's own confirm key (Done, Go, Next, Enter) does what the
@@ -395,11 +317,13 @@ internal object SlotUi {
             }
         }
 
-    /** A text box in the theme's colours: on Dark exactly `plate`. */
+    /** Flat dark input box with crisp focus ring. */
     private fun fieldPlate(context: Context, focused: Boolean): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(menuField)
-            cornerRadius = dp(context, 4).toFloat()
-            setStroke(dp(context, if (focused) 2 else 1), if (focused) menuInk else menuRule)
-        }
+        ConsoleTheme.flatBox(
+            context,
+            ConsoleTheme.surfaceElevated,
+            10f,
+            if (focused) ConsoleTheme.focusRing else ConsoleTheme.borderStrong,
+            if (focused) 2f else 1f,
+        )
 }

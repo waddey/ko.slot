@@ -1,50 +1,45 @@
 package fyi.slot.konkr
 
 import android.content.Context
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import fyi.slot.konkr.ui.ConsoleTheme
 
 /**
- * The app's short messages, drawn like slot.'s own pills: a rounded charcoal
- * plate with slot.'s font. On the shelf, MainActivity draws them itself
- * (tryShelfToast); anywhere else they are an Android Toast at the bottom.
- * Foreground only: no overlay permission and no notification channel.
+ * Modern Minimal Flat Dark toast pill with SVG info icon and variable sans-serif font.
  */
 internal object SlotToast {
     fun makeText(context: Context, message: CharSequence, duration: Int): Toast {
         val friendly = userMessage(message.toString())
-        // slot.'s canvas pixels (480 high), like its own pills (beta14).
-        val unit = SlotUi.canvasScale(context)
-        fun dp(value: Int) = (value * unit + 0.5f).toInt()
+        fun dp(value: Int) = ConsoleTheme.dp(context, value)
 
         return try {
-            val background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                // The in-game pill's ground: fully rounded, no hairline.
-                setColor(Color.argb(224, 20, 22, 24))
-                cornerRadius = dp(40).toFloat()
-            }
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(5), dp(14), dp(5))
-                this.background = background
+                setPadding(dp(14), dp(8), dp(16), dp(8))
+                background = ConsoleTheme.pillBg(
+                    context,
+                    ConsoleTheme.surfaceElevated,
+                    ConsoleTheme.borderStrong,
+                    1f,
+                )
                 elevation = 0f
             }
+            row.addView(
+                ConsoleTheme.iconView(context, R.drawable.ic_ui_info, 15, ConsoleTheme.accent),
+                LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(8) },
+            )
             val text = TextView(context).apply {
-                // As written, like slot.'s pills, at their text size.
                 this.text = friendly
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15f * unit)
+                textSize = 12.5f
                 includeFontPadding = false
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_VERTICAL
                 maxWidth = (context.resources.displayMetrics.widthPixels - dp(48)).coerceAtLeast(dp(100))
-                typeface = SlotUi.font(context)
-                letterSpacing = .09f
-                setTextColor(SlotUi.ink)
+                typeface = ConsoleTheme.semiBold()
+                setTextColor(ConsoleTheme.ink)
                 maxLines = 3
                 contentDescription = friendly
             }
@@ -54,18 +49,12 @@ internal object SlotToast {
             ))
             @Suppress("DEPRECATION")
             object : Toast(context.applicationContext) {
-                fun showAndroid() {
-                    // Over a game: it goes with the game (3.4.0-beta4).
+                override fun show() {
                     if (context is MainActivity && context.nativeIsPlaying()) {
                         overGame = this
                         overGameAt = android.os.SystemClock.uptimeMillis()
                     }
                     super.show()
-                }
-                override fun show() {
-                    if (context is MainActivity &&
-                        context.tryShelfToast(friendly, duration == LENGTH_LONG) { showAndroid() }) return
-                    showAndroid()
                 }
             }.apply {
                 this.duration = duration
@@ -74,7 +63,6 @@ internal object SlotToast {
                 view = row
             }
         } catch (_: Exception) {
-            // A device-specific toast restriction must never break an action.
             Toast.makeText(context, friendly, duration)
         }
     }

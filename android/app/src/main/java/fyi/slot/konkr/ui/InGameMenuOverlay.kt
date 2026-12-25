@@ -24,7 +24,6 @@ internal class InGameMenuOverlay(
     platform: String?,
     private val onResume: () -> Unit,
     private val onOpenKeyMapper: () -> Unit,
-    private val onOpenNativeMenu: () -> Unit,
     private val onSaveAndExit: () -> Unit,
 ) : FrameLayout(context) {
 
@@ -33,7 +32,6 @@ internal class InGameMenuOverlay(
     private val items = listOf(
         Item(R.drawable.ic_ui_play, "Resume", "Continue game") { onResume() },
         Item(R.drawable.ic_ui_keyboard, "Controls & Key Mapper", "Live button detection & remap") { onOpenKeyMapper() },
-        Item(R.drawable.ic_ui_sliders, "Core & Screen Menu", "Shaders, states, cheats, link") { onOpenNativeMenu() },
         Item(R.drawable.ic_ui_power, "Save & Exit to Home", "Return to lightweight UI", danger = true) { onSaveAndExit() },
     )
     private val rowViews = ArrayList<LinearLayout>()

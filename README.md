@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.0.1-modern (APK)](https://img.shields.io/badge/Download-v4.0.1--modern%20(Kotlin%20Lite)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/slot-for-android-4.0.1-modern-arm64.apk)
+[![Download v4.1.0-modern (APK)](https://img.shields.io/badge/Download-v4.1.0--modern%20(Kotlin%20Lite)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/slot-for-android-4.1.0-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases)
 
 ---
@@ -39,7 +39,8 @@ When browsing your library, **OpenGL ES stays completely off (0 FPS idle, zero p
   - Instant platform filter strip (`Recents`, `Favorites`, `All`, visible retro systems, and `Android` apps) with **`L1`/`R1`** switching.
   - Collapsible inline **Quick Search (`L2`)** and **`A–Z` Letter Jump (`R2`)**.
   - **Game Action Sheet (`X`)**: Play, Play from Start, Toggle Favorite, Cycle Emulator Core, Hide Game.
-  - **2-Pane Flat Settings (`START`)**: Library folders, **Platforms ON/OFF Checklist**, Controls & Key Mapper, Performance & UI (including a switch back to the **Classic Cartridge UI** anytime), and System / Updates / RetroAchievements.
+  - **2-Pane Flat Settings (`START`)**: Library folders, **Platforms ON/OFF Checklist**, Controls & Key Mapper, Performance & UI, and System / Updates / RetroAchievements.
+  - **100% Controller-Only & Modern Dialogs:** Every dialog, confirmation, RetroAchievements panel, and toast uses Minimal Flat Dark cards, modern sans-serif typography, and crisp SVG button hints. Classic Cartridge UI has been retired completely for instant, flicker-free game closes.
   - Subtle **haptic click feedback** on D-pad navigation (toggleable).
 
 ---
@@ -48,7 +49,8 @@ When browsing your library, **OpenGL ES stays completely off (0 FPS idle, zero p
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.0.1-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.0.1-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`, 93.4 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/slot-for-android-4.0.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/SHA256SUMS.txt) | **Minimal Flat Dark Kotlin UI**, faster parallel core loading + hover ROM pre-warming, **switch back to Modern Kotlin UI** from Classic (`Settings → Interface → Modern Kotlin UI`), redesigned **3-tab Key Detector & Mapper** (`Test Buttons` / `Console Buttons` / `Shortcuts`), live in-app GitHub updater status, 49 SVG icons, lazy GL core host, automatic RAM tiering. |
+| **[`v4.1.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.1.0-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/slot-for-android-4.1.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/SHA256SUMS.txt) | **Classic Cartridge UI fully removed** (eliminates flashes/hiccups on game exit), **smooth D-pad scrolling** to the bottom across grid, settings, key mapper & dialogs, **100% controller-only UX** (hold `B`/`START` to exit button tester, `X` to reset bindings, D-pad Down from search), **Ayaneo Space (`753`/`754`) = `SELECT`**, removed top `LOW-RAM` pill, **all remaining dialogs & toasts modernized** with SVG button glyphs. |
+| [`v4.0.1-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.0.1-modern) | [APK (`fyi.slot.konkr`, 93.4 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/slot-for-android-4.0.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/SHA256SUMS.txt) | Parallel core loading + hover ROM pre-warming, 3-tab Key Detector & Mapper, live in-app GitHub updater status. |
 | [`v4.0.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.0.0-modern) | [APK (`fyi.slot.konkr`, 93.4 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.0-modern/slot-for-android-4.0.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.0-modern/SHA256SUMS.txt) | Initial `slot. Lite` pure-Kotlin Minimal Flat Dark edition. |
 | [`v3.4.0-lowram.3`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram.3) *(Legacy Cartridge UI)* | [APK (`fyi.slot.konkr`, 93.2 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram.3/slot-for-android-3.4.0-lowram.3-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram.3/SHA256SUMS.txt) | Classic OpenGL cartridge shelf with low-RAM optimizations, Platforms checklist, automatic RAM detection, and Flat theme. |
 
@@ -69,7 +71,8 @@ When browsing your library, **OpenGL ES stays completely off (0 FPS idle, zero p
 | **L2** | Toggle Quick Search | L2 / Rewind |
 | **R2** | Jump to next letter (`A–Z`) | R2 / Fast Forward |
 | **START** | Open 2-Pane Settings | START |
-| **MODE / Extra Keys (`753`/`754`)** | Open Settings | Pause Overlay (Resume, Key Mapper, Core Menu, Save & Exit) |
+| **SELECT / Ayaneo Space (`753`/`754`)** | Quick Search | SELECT (`SELECT+X` Pause Menu, `SELECT+START` Exit) |
+| **MODE** | Open Settings | Pause Overlay (Resume, Key Mapper, Save & Exit) |
 
 ---
 
@@ -96,7 +99,7 @@ When browsing your library, **OpenGL ES stays completely off (0 FPS idle, zero p
 
 ```bash
 # 1. Build native libretro host library (Rust 1.96 + NDK r27c)
-export SLOT_VERSION=4.0.0-modern
+export SLOT_VERSION=4.1.0-modern
 cargo +1.96 build --locked --release --target aarch64-linux-android -p slot-android
 llvm-strip --strip-unneeded target/aarch64-linux-android/release/libslot_android.so
 

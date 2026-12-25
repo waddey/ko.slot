@@ -20,7 +20,9 @@ internal object SlotKeys {
      * keys Android made from a stick stay as they are.
      */
     fun menuCode(event: KeyEvent): Int {
-        val code = event.keyCode
+        val code = if (LowRamPrefs.isAyaneoExtraKey(event.keyCode, event)) {
+            KeyEvent.KEYCODE_BUTTON_SELECT
+        } else event.keyCode
         val device = event.device ?: return code
         if (device.isVirtual || event.deviceId <= 0) return code
         if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return code

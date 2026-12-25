@@ -62,7 +62,6 @@ internal class ConsoleShellView(
     private val onCheckUpdates: () -> Unit,
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
-    private val onSwitchToClassicUi: () -> Unit,
 ) : FrameLayout(context) {
 
     data class DisplayItem(
@@ -168,17 +167,6 @@ internal class ConsoleShellView(
 
         topBar.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
-        // Auto RAM tier chip
-        val (_, tier) = ConsoleStore.ramSummary()
-        if (tier > 0) {
-            topBar.addView(TextView(context).apply {
-                text = if (tier == 2) "ULTRA" else "LOW-RAM"
-                styleLabel(9.5f, ConsoleTheme.success)
-                background = ConsoleTheme.pillBg(context, ConsoleTheme.surface, ConsoleTheme.border, 1f)
-                setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3))
-            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 10) })
-        }
-
         // Quick Search SVG button
         val searchBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 18, ConsoleTheme.inkSecondary).apply {
             setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
@@ -273,9 +261,11 @@ internal class ConsoleShellView(
             verticalSpacing = dp(context, 12)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
             selector = ColorDrawable(Color.TRANSPARENT)
+            isFocusable = false
+            isFocusableInTouchMode = false
             isVerticalScrollBarEnabled = false
             clipToPadding = false
-            setPadding(dp(context, 2), dp(context, 8), dp(context, 2), dp(context, 10))
+            setPadding(dp(context, 2), dp(context, 8), dp(context, 2), dp(context, 14))
             adapter = this@ConsoleShellView.adapter
             setOnItemClickListener { _, _, position, _ ->
                 selectedPos = position
@@ -439,6 +429,7 @@ internal class ConsoleShellView(
     fun clearArtCache() {
         artCache.clear()
         adapter.notifyDataSetChanged()
+        if (shownItems.isNotEmpty()) ensureSelectedVisible()
     }
 
     fun shutdown() {
@@ -547,6 +538,7 @@ internal class ConsoleShellView(
             grid.visibility = View.VISIBLE
         }
         adapter.notifyDataSetChanged()
+        if (shownItems.isNotEmpty()) ensureSelectedVisible()
     }
 
     private fun toItem(entry: RomLibrary.IndexEntry): DisplayItem = DisplayItem(
@@ -620,7 +612,7 @@ internal class ConsoleShellView(
         selectedPos = if (idx >= 0) idx else 0
         haptic()
         adapter.notifyDataSetChanged()
-        grid.smoothScrollToPosition(selectedPos)
+        ensureSelectedVisible()
     }
 
     private fun launchSelected(fresh: Boolean) {
@@ -705,7 +697,6 @@ internal class ConsoleShellView(
             onCheckUpdates = onCheckUpdates,
             onInstallUpdate = onInstallUpdate,
             onOpenRa = onOpenRa,
-            onSwitchToClassicUi = onSwitchToClassicUi,
             onClose = {
                 settingsOverlay?.let { removeView(it) }
                 settingsOverlay = null
@@ -742,6 +733,13 @@ internal class ConsoleShellView(
                 toggleSearch(false)
                 return true
             }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                hideKeyboard()
+                selectedPos = selectedPos.coerceIn(0, (shownItems.size - 1).coerceAtLeast(0))
+                adapter.notifyDataSetChanged()
+                ensureSelectedVisible()
+                return true
+            }
             return false
         }
 
@@ -750,6 +748,7 @@ internal class ConsoleShellView(
             KeyEvent.KEYCODE_DPAD_RIGHT -> moveSelection(1, 0)
             KeyEvent.KEYCODE_DPAD_UP -> moveSelection(0, -1)
             KeyEvent.KEYCODE_DPAD_DOWN -> moveSelection(0, 1)
+            KeyEvent.KEYCODE_BUTTON_SELECT -> toggleSearch()
             else -> return false
         }
         return true
@@ -805,13 +804,52 @@ internal class ConsoleShellView(
 
     private fun moveSelection(dx: Int, dy: Int) {
         if (shownItems.isEmpty()) return
-        val next = (selectedPos + dx + dy * cols).coerceIn(0, shownItems.size - 1)
+        val raw = selectedPos + dx + dy * cols
+        val next = when {
+            dy > 0 && selectedPos + cols >= shownItems.size && selectedPos < shownItems.lastIndex ->
+                shownItems.lastIndex
+            else -> raw.coerceIn(0, shownItems.lastIndex)
+        }
         if (next != selectedPos) {
             selectedPos = next
             haptic()
             adapter.notifyDataSetChanged()
-            grid.smoothScrollToPosition(selectedPos)
+            ensureSelectedVisible()
             shownItems.getOrNull(selectedPos)?.takeIf { !it.isApp }?.let { onFocusRom(it.id) }
+        }
+    }
+
+    private fun ensureSelectedVisible() {
+        val target = selectedPos
+        if (shownItems.isEmpty() || target < 0 || target >= shownItems.size) return
+        grid.post {
+            if (shownItems.isEmpty() || grid.height <= 0) return@post
+            val first = grid.firstVisiblePosition
+            val last = grid.lastVisiblePosition
+            val padTop = grid.paddingTop + dp(context, 10)
+            val padBottom = grid.height - grid.paddingBottom - dp(context, 14)
+
+            if (target < first || target > last) {
+                grid.setSelection(target)
+                grid.post {
+                    val f2 = grid.firstVisiblePosition
+                    val child2 = grid.getChildAt(target - f2) ?: return@post
+                    when {
+                        child2.bottom > padBottom ->
+                            grid.smoothScrollBy(child2.bottom - padBottom, 110)
+                        child2.top < padTop ->
+                            grid.smoothScrollBy(child2.top - padTop, 110)
+                    }
+                }
+                return@post
+            }
+            val child = grid.getChildAt(target - first) ?: return@post
+            when {
+                child.bottom > padBottom ->
+                    grid.smoothScrollBy(child.bottom - padBottom, 110)
+                child.top < padTop ->
+                    grid.smoothScrollBy(child.top - padTop, 110)
+            }
         }
     }
 

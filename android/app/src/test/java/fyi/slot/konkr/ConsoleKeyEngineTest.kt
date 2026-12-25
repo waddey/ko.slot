@@ -59,4 +59,13 @@ class ConsoleKeyEngineTest {
             engine.remapForPlatform(Systems.SNES, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A), KeyEvent.KEYCODE_BUTTON_A),
         )
     }
+
+    @Test
+    fun ayaneo_extra_keys_not_in_menu_or_pause_defaults() {
+        val defaults = ConsoleKeyEngine.defaultGlobalBindings()
+        assertFalse(defaults[ConsoleAction.MENU]!!.contains("k:753"))
+        assertFalse(defaults[ConsoleAction.MENU]!!.contains("k:754"))
+        assertFalse(defaults[ConsoleAction.PAUSE_MENU]!!.contains("k:753"))
+        assertFalse(defaults[ConsoleAction.PAUSE_MENU]!!.contains("k:754"))
+    }
 }

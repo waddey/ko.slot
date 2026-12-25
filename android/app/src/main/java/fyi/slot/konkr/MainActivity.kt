@@ -782,7 +782,6 @@ open class MainActivity : Activity() {
                 93 -> { RaIndicatorPrefs.toggle(this@MainActivity, "launch"); pushRaPage() }
                 94 -> { RaIndicatorPrefs.toggle(this@MainActivity, "progress"); pushRaPage() }
                 95 -> { RaIndicatorPrefs.toggle(this@MainActivity, "challenges"); pushRaPage() }
-                96 -> switchToModernUi()
                 19 -> slotUpdater.check(true)
                 20 -> slotUpdater.openNotes()
                 21 -> installUpdate()
@@ -1031,8 +1030,8 @@ open class MainActivity : Activity() {
         nativeSetLowRam(isLowRam)
         LowRamPrefs.packed = nativeLowRamOptions()
         keyEngine = fyi.slot.konkr.input.ConsoleKeyEngine(filesDir)
-        modernUiActive = fyi.slot.konkr.ui.ConsoleStore.isModernUiEnabled(this)
-        nativeSetKotlinUi(modernUiActive)
+        modernUiActive = true
+        nativeSetKotlinUi(true)
         // The slot. canvas takes the display's shape (3:2 on the KONKR, 16:9,
         // 4:3...) before the renderer builds its first face.
         windowManager.maximumWindowMetrics.bounds.let { panel ->
@@ -1250,25 +1249,15 @@ open class MainActivity : Activity() {
         glRenderer = renderer
         val frame = FrameLayout(this)
         rootFrame = frame
-        if (!modernUiActive) {
-            view = SlotPresenter(this, renderer)
-            frame.addView(view.surfaceView, FrameLayout.LayoutParams(-1, -1))
-        }
-        shelfStatus = SlotStatusIndicators(this, frame)
-        taskIndicators = SlotShelfTaskIndicators(this, frame)
-        libraryRefreshIndicator = taskIndicators.library
-        autoLabelIndicator = taskIndicators.labels
+        // Classic Cartridge UI, shelf status icons, and GL startup splash are retired.
         // A game now unzipped shows its .zip's label at once (3.2.2).
         CartLabelPaths.carried = { uri -> autoLabelUpdates.add(uri) }
-        // There is no Android status view: the native Slot renderer owns all
-        // shelf messages and controller hints, even during ROM rescanning.
         performanceHud = TextView(this).apply {
             typeface = SlotUi.font(this@MainActivity)
             textSize = 10.5f
             letterSpacing = .05f
             setTextColor(Color.argb(230, 242, 242, 245))
-            // Subtle translucent HUD; keep the game visible behind it.
-            setBackgroundColor(Color.argb(166, 23, 22, 25))
+            setBackgroundColor(Color.argb(200, 0x16, 0x19, 0x20))
             setPadding(10, 5, 10, 5)
             isClickable = false
             isFocusable = false
@@ -1282,27 +1271,13 @@ open class MainActivity : Activity() {
         raAchievementOverlay = RaAchievementOverlay(this, frame)
         lidCover = LidCover(this) { if (::shelfStatus.isInitialized) shelfStatus else null }
         if (RgRotate.device) {
-            // Android's own rotation (Anbernic "Direction follows system")
-            // turns a frozen snapshot for 0.35 s over slot.'s cover
-            // animation (videos, Siham 2026-11-14). A straight cut (446)
-            // still showed slot.'s last frames sideways for 0.2 s: seamless
-            // keeps each frame in the orientation it was drawn for.
             window.attributes = window.attributes.apply {
                 rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
             }
         }
-        if (modernUiActive) {
-            mountConsoleUi(frame)
-        } else {
-            showSlotStartupSplash(frame)
-        }
+        mountConsoleUi(frame)
         setContentView(frame)
         immersive()
-        if (!modernUiActive) {
-            uiHandler.post(pulse)
-            uiHandler.removeCallbacks(rumblePulse)
-            uiHandler.post(rumblePulse)
-        }
         if (!cleanSignOut) {
             uiHandler.postDelayed({
                 SlotToast.makeText(this,
@@ -1399,32 +1374,13 @@ open class MainActivity : Activity() {
             return true
         }
         if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            LowRamPrefs.packed = nativeLowRamOptions()
-            when (LowRamPrefs.extraKeysMode) {
-                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
-                    if (event.repeatCount == 0) {
-                        EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_MODE)
-                        warmedCandidate.set(null)
-                        nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, true)
-                        wakeCarouselRender()
-                    }
-                    return true
-                }
-                LowRamPrefs.EXTRA_KEYS_EJECT -> {
-                    if (event.repeatCount == 0) {
-                        warmedCandidate.set(null)
-                        wakeCarouselRender()
-                        if (nativeIsPlaying()) {
-                            nativeExitGame()
-                        } else {
-                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, true)
-                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, false)
-                        }
-                    }
-                    return true
-                }
-                else -> {}
+            if (event.repeatCount == 0) {
+                EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+                warmedCandidate.set(null)
+                wakeCarouselRender()
+                sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, true, false)
             }
+            return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             onBackPressed()
@@ -1640,18 +1596,11 @@ open class MainActivity : Activity() {
             return true
         }
         if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            LowRamPrefs.packed = nativeLowRamOptions()
-            when (LowRamPrefs.extraKeysMode) {
-                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
-                    EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_MODE)
-                    warmedCandidate.set(null)
-                    wakeCarouselRender()
-                    nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, false)
-                    return true
-                }
-                LowRamPrefs.EXTRA_KEYS_EJECT -> return true
-                else -> {}
-            }
+            EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+            warmedCandidate.set(null)
+            wakeCarouselRender()
+            sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, false, false)
+            return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) return true
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
