@@ -59,7 +59,8 @@ impl Engine {
         let general_wallpaper = {
             let (root, pick, look) = (visuals_root.clone(), settings.wallpaper.clone(), settings.wallpaper_look);
             let theme = settings.appearance.def();
-            let make = move || wallpaper_pixels(root.as_deref(), &pick, look, None, theme);
+            let skip = KOTLIN_UI_MODE.load(Ordering::Acquire);
+            let make = move || if skip { (None, false) } else { wallpaper_pixels(root.as_deref(), &pick, look, None, theme) };
             std::thread::Builder::new().name("slot-wallpaper-start".into()).spawn(make.clone())
                 .map_err(|_| make)
         };
@@ -617,6 +618,7 @@ impl Engine {
             rewind_held: false,
             rewind_accum: 0.0,
             awaiting_game: false,
+            direct_play: false,
             android_handed: false,
             android_powering: false,
             android_back_at: None,

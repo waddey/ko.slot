@@ -282,7 +282,7 @@ impl Engine {
                 // the coming screen is made ready (3.2 perf).
                 self.ready_coming_screen();
             }
-            if inserted_for >= INSERT_S {
+            if self.direct_play || inserted_for >= INSERT_S {
                 if let Some(session) = self.pending_game.take() {
                     crate::game::log_launch_timing(&format!(
                         "Start CRT: {}ms since A (upstream target 730ms)",

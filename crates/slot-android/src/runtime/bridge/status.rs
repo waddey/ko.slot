@@ -146,3 +146,10 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLowRamOptions(
 ) -> jint {
     LOW_RAM_OPTIONS.load(Ordering::Acquire) as jint
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetKotlinUi(
+    _env: JNIEnv<'_>, _this: JObject<'_>, enabled: jboolean,
+) {
+    KOTLIN_UI_MODE.store(enabled != 0, Ordering::Release);
+}

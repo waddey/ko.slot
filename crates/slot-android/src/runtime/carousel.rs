@@ -86,6 +86,9 @@ impl Engine {
 
     /// (texture_cache_cap, idle_prefetch_cap, look_ahead, disk_fill_cap)
     pub(super) fn cache_limits(&self) -> (usize, usize, i32, usize) {
+        if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+            return (4, 0, 0, 0);
+        }
         match self.low_ram_tier() {
             0 => (160, 120, 6, 2500),
             2 => (32, 16, 2, 250),

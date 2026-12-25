@@ -163,10 +163,14 @@ enum Input {
     ShareRomReady(String),
     ShareImported(String),
     ShareSaveChoice(i32),
+    /// Direct launch from the Kotlin console UI (skips cartridge animation).
+    DirectLaunch { uri: String, fresh: bool },
 }
 
 static INPUT: Mutex<VecDeque<Input>> = Mutex::new(VecDeque::new());
 static REQUEST: Mutex<Option<String>> = Mutex::new(None);
+/// True when the lightweight Kotlin console UI owns the home/menu surface.
+pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(false);
 /// Settings > Systems > Android's options as MainAndroidGames reads them
 /// (settings::android_options).
 pub(crate) static ANDROID_OPTIONS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
@@ -2122,6 +2126,8 @@ struct Engine {
     rewind_held: bool,
     rewind_accum: f32,
     awaiting_game: bool,
+    /// Launched straight from Kotlin console UI: skip insert/eject animations.
+    direct_play: bool,
     /// The inserted Android game was handed to Android: slot. waits for it
     /// to come back, the cart seated, then ejects it.
     android_handed: bool,
@@ -2695,6 +2701,38 @@ impl Engine {
                     self.awaiting_game = false;
                     self.prepared_rom = Some(path);
                     crate::frame_watch::rom_ready();
+                }
+            }
+            Input::DirectLaunch { uri, fresh } => {
+                let mut found = None;
+                for sid in (0..Platform::ALL.len()).chain(std::iter::once(VIDEO_RACK)) {
+                    if let Some(shelf) = self.shelves.get(sid) {
+                        if let Some(idx) = shelf.carts.iter().position(|c| c.rom.to_string_lossy() == uri) {
+                            found = Some((sid, idx));
+                            break;
+                        }
+                    }
+                }
+                if let Some((sid, idx)) = found {
+                    self.active = sid;
+                    self.shelves[sid].select(idx);
+                    self.requested_uri = Some(uri.clone());
+                    self.fresh_launch = fresh;
+                    self.direct_play = true;
+                    self.inserted = true;
+                    self.awaiting_game = true;
+                    self.progress = 1.0;
+                    self.insert_started = Some(Instant::now());
+                    self.overlay = ShelfOverlay::None;
+                    self.prepared_rom = None;
+                    self.pending_game = None;
+                    self.screen_ready = None;
+                    self.exiting_screen = false;
+                    self.eject_sound_armed = false;
+                    *REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(uri);
+                    crate::frame_watch::insert_started();
+                } else {
+                    set_message("Game not found in library.".into());
                 }
             }
             Input::PadKey { device, code, pressed, stick } =>
