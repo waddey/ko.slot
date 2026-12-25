@@ -13,6 +13,13 @@ internal enum class ThemeMode(val label: String) {
     LIGHT("Light"),
 }
 
+internal enum class BatteryDisplayMode(val label: String) {
+    BOTH("Icon + %"),
+    ICON("Icon Only"),
+    PERCENT("Percentage Only"),
+    HIDDEN("Hidden"),
+}
+
 internal enum class ControllerProfile(val label: String, val shortLabel: String) {
     AUTO("Auto-Detect", "AUTO"),
     XBOX("Xbox / PC (A·B·X·Y)", "XBOX"),
@@ -46,6 +53,9 @@ internal object ConsoleStore {
     private const val KEY_EXTRA_KEY_TRIGGERS = "extra_key_triggers"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_KID_SAFE_MODE = "kid_safe_mode"
+    private const val KEY_BATTERY_DISPLAY_MODE = "battery_display_mode"
+    private const val KEY_SHOW_WIFI_ICON = "show_wifi_icon"
+    private const val KEY_SHOW_BT_ICON = "show_bt_icon"
 
     private const val FAVORITES_FILE = "konkr-favorites.json"
     private const val RECENTS_FILE = "konkr-recents.json"
@@ -178,6 +188,33 @@ internal object ConsoleStore {
     fun setKidSafeMode(context: Context, enabled: Boolean) {
         context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_KID_SAFE_MODE, enabled).apply()
+    }
+
+    fun batteryDisplayMode(context: Context): BatteryDisplayMode {
+        val raw = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_BATTERY_DISPLAY_MODE, BatteryDisplayMode.BOTH.name)
+        return BatteryDisplayMode.entries.firstOrNull { it.name == raw } ?: BatteryDisplayMode.BOTH
+    }
+
+    fun setBatteryDisplayMode(context: Context, mode: BatteryDisplayMode) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_BATTERY_DISPLAY_MODE, mode.name).apply()
+    }
+
+    fun showWifiIcon(context: Context): Boolean =
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SHOW_WIFI_ICON, true)
+
+    fun setShowWifiIcon(context: Context, show: Boolean) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SHOW_WIFI_ICON, show).apply()
+    }
+
+    fun showBluetoothIcon(context: Context): Boolean =
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SHOW_BT_ICON, true)
+
+    fun setShowBluetoothIcon(context: Context, show: Boolean) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SHOW_BT_ICON, show).apply()
     }
 
     fun selectedCoreFor(filesDir: File, uri: String): String? = runCatching {

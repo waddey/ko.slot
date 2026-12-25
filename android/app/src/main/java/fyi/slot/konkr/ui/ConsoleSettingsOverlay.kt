@@ -461,6 +461,52 @@ internal class ConsoleSettingsOverlay(
                         rebuildRight()
                     }
                 )
+                val battMode = ConsoleStore.batteryDisplayMode(context)
+                val showWifi = ConsoleStore.showWifiIcon(context)
+                val showBt = ConsoleStore.showBluetoothIcon(context)
+                rightRows.add(
+                    SettingRow(
+                        title = "Battery Indicator",
+                        subtitle = "Choose proportional icon, percentage, both, or hidden",
+                        value = battMode.label,
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val modes = BatteryDisplayMode.entries
+                        val next = modes[(modes.indexOf(battMode) + 1) % modes.size]
+                        ConsoleStore.setBatteryDisplayMode(context, next)
+                        onUiPrefsChanged()
+                        note("Battery indicator: ${next.label}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Show Wi-Fi Icon",
+                        subtitle = "Display Wi-Fi status in the top bar",
+                        value = if (showWifi) "ON" else "OFF",
+                        valueColor = if (showWifi) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                    ) {
+                        val next = !showWifi
+                        ConsoleStore.setShowWifiIcon(context, next)
+                        onUiPrefsChanged()
+                        note("Wi-Fi icon: ${if (next) "ON" else "OFF"}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Show Bluetooth Icon",
+                        subtitle = "Display Bluetooth status in the top bar",
+                        value = if (showBt) "ON" else "OFF",
+                        valueColor = if (showBt) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                    ) {
+                        val next = !showBt
+                        ConsoleStore.setShowBluetoothIcon(context, next)
+                        onUiPrefsChanged()
+                        note("Bluetooth icon: ${if (next) "ON" else "OFF"}")
+                        rebuildRight()
+                    }
+                )
                 rightRows.add(
                     SettingRow(
                         title = "Automatic Low-RAM Tier",

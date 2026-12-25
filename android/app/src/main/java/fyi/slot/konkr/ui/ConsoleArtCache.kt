@@ -4,10 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
-import android.widget.ImageView
 import fyi.slot.konkr.CartLabelPaths
 import java.io.File
 import java.lang.ref.WeakReference
@@ -16,15 +16,21 @@ import java.util.concurrent.Executors
 
 /**
  * Ultra-lightweight async thumbnail cache reading ROM covers (Labels/<hash>.png)
- * and real Android launcher app icons. Hard-capped at 12 MB RAM so scrolling
- * stays snappy on 3 GB handhelds with zero GL allocations.
+ * and real Android launcher app icons, plus 2-tone ambient stage colors (8 bytes
+ * per entry). Hard-capped at 12 MB RAM so scrolling stays snappy on 3 GB handhelds.
  */
 internal class ConsoleArtCache(context: Context) {
+    internal data class ArtEntry(
+        val bitmap: Bitmap,
+        val primaryColor: Int,
+        val secondaryColor: Int,
+    )
+
     private val appContext: Context = context.applicationContext
     private val filesDir: File = context.filesDir
     private val maxBytes = 12 * 1024 * 1024
-    private val cache = object : LruCache<String, Bitmap>(maxBytes) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    private val cache = object : LruCache<String, ArtEntry>(maxBytes) {
+        override fun sizeOf(key: String, value: ArtEntry): Int = value.bitmap.allocationByteCount
     }
     private val missing = Collections.synchronizedSet(HashSet<String>())
     private val inFlight = Collections.synchronizedSet(HashSet<String>())
@@ -36,23 +42,19 @@ internal class ConsoleArtCache(context: Context) {
         }
     }
 
-    fun bind(imageView: ImageView, uri: String, platform: String, fallbackColor: Int) {
-        imageView.tag = uri
+    fun bind(stage: CoverStageView, uri: String, platform: String, fallbackColor: Int) {
+        stage.tag = uri
         val isApp = uri.startsWith("android://")
         val cached = cache.get(uri)
-        if (cached != null && !cached.isRecycled) {
-            imageView.imageTintList = null
-            imageView.scaleType = if (isApp) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-            imageView.setImageBitmap(cached)
+        if (cached != null && !cached.bitmap.isRecycled) {
+            stage.setArtwork(cached.bitmap, cached.primaryColor, cached.secondaryColor, isApp)
             return
         }
-        // Instant tinted SVG fallback with zero allocation
-        imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        imageView.setImageResource(ConsoleTheme.platformIcon(platform))
-        imageView.imageTintList = android.content.res.ColorStateList.valueOf(fallbackColor)
+        // Instant tinted SVG fallback on ambient stage with zero allocation
+        stage.setFallback(ConsoleTheme.platformIcon(platform), fallbackColor)
         if (uri in missing || !inFlight.add(uri)) return
 
-        val viewRef = WeakReference(imageView)
+        val viewRef = WeakReference(stage)
         try {
             executor.execute {
                 try {
@@ -67,19 +69,19 @@ internal class ConsoleArtCache(context: Context) {
                             null
                         }
                         if (file == null || !file.isFile || file.length() <= 0L) null
-                        else decodeScaled(file, 240)
+                        else decodeScaled(file, 280)
                     }
                     if (bitmap == null) {
                         missing.add(uri)
                         return@execute
                     }
-                    cache.put(uri, bitmap)
+                    val (c1, c2) = extractAmbientColors(bitmap)
+                    val entry = ArtEntry(bitmap, c1, c2)
+                    cache.put(uri, entry)
                     main.post {
                         val target = viewRef.get()
-                        if (target != null && target.tag == uri && !bitmap.isRecycled) {
-                            target.imageTintList = null
-                            target.scaleType = if (isApp) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-                            target.setImageBitmap(bitmap)
+                        if (target != null && target.tag == uri && !entry.bitmap.isRecycled) {
+                            target.setArtwork(entry.bitmap, entry.primaryColor, entry.secondaryColor, isApp)
                         }
                     }
                 } finally {
@@ -89,6 +91,45 @@ internal class ConsoleArtCache(context: Context) {
         } catch (_: Exception) {
             inFlight.remove(uri)
         }
+    }
+
+    /** Sample an 8×8 grid from the cover to compute harmonious top-left / bottom-right stage colors. */
+    private fun extractAmbientColors(bitmap: Bitmap): Pair<Int, Int> {
+        val w = bitmap.width
+        val h = bitmap.height
+        val fallback = 0xFF2B3548.toInt()
+        if (w <= 0 || h <= 0) return fallback to fallback
+        var r1 = 0L; var g1 = 0L; var b1 = 0L; var w1 = 0L
+        var r2 = 0L; var g2 = 0L; var b2 = 0L; var w2 = 0L
+        for (gy in 0 until 8) {
+            val y = ((gy + 0.5f) * h / 8f).toInt().coerceIn(0, h - 1)
+            for (gx in 0 until 8) {
+                val x = ((gx + 0.5f) * w / 8f).toInt().coerceIn(0, w - 1)
+                val px = bitmap.getPixel(x, y)
+                if (Color.alpha(px) < 128) continue
+                val r = Color.red(px)
+                val g = Color.green(px)
+                val b = Color.blue(px)
+                val luma = (r * 299 + g * 587 + b * 114) / 1000
+                val maxC = maxOf(r, g, b)
+                val minC = minOf(r, g, b)
+                val chroma = maxC - minC
+                // Ignore pure black/white borders so artwork hues drive the ambient stage.
+                val weight = when {
+                    luma < 22 || luma > 240 -> 1L
+                    chroma > 45 -> 6L
+                    else -> 3L
+                }
+                if (gx + gy <= 7) {
+                    r1 += r * weight; g1 += g * weight; b1 += b * weight; w1 += weight
+                } else {
+                    r2 += r * weight; g2 += g * weight; b2 += b * weight; w2 += weight
+                }
+            }
+        }
+        val primary = if (w1 > 0L) Color.rgb((r1 / w1).toInt(), (g1 / w1).toInt(), (b1 / w1).toInt()) else fallback
+        val secondary = if (w2 > 0L) Color.rgb((r2 / w2).toInt(), (g2 / w2).toInt(), (b2 / w2).toInt()) else primary
+        return primary to secondary
     }
 
     private fun loadAppIcon(packageName: String, sizePx: Int): Bitmap? = try {

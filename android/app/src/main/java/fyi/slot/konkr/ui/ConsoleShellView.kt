@@ -1,5 +1,7 @@
 package fyi.slot.konkr.ui
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,6 +10,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.text.Editable
 import android.text.TextUtils
@@ -109,9 +112,12 @@ internal class ConsoleShellView(
     private val searchCloseBtn: ImageView
     private val emptyIcon: ImageView
     private val wifiIcon: ImageView
-    private val battIcon: ImageView
+    private val btIcon: ImageView
+    private val battIcon = BatteryIconView(context)
     private val battText = TextView(context)
     private val clockText = TextView(context)
+    private var lastBattPct: Int = -1
+    private var lastBattCharging: Boolean = false
     private val stripScroll = HorizontalScrollView(context)
     private val stripRow = LinearLayout(context)
     private val searchBar = LinearLayout(context)
@@ -226,16 +232,19 @@ internal class ConsoleShellView(
         topBar.addView(settingsBtn, LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)).apply { rightMargin = dp(context, 8) })
 
         wifiIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_wifi, 16, ConsoleTheme.inkSecondary)
-        topBar.addView(wifiIcon, LinearLayout.LayoutParams(dp(context, 16), dp(context, 16)).apply { rightMargin = dp(context, 10) })
+        topBar.addView(wifiIcon, LinearLayout.LayoutParams(dp(context, 16), dp(context, 16)).apply { rightMargin = dp(context, 8) })
 
-        battIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_battery, 18, ConsoleTheme.inkSecondary)
-        topBar.addView(battIcon, LinearLayout.LayoutParams(dp(context, 18), dp(context, 18)).apply { rightMargin = dp(context, 4) })
+        btIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_bluetooth, 16, ConsoleTheme.inkSecondary)
+        topBar.addView(btIcon, LinearLayout.LayoutParams(dp(context, 16), dp(context, 16)).apply { rightMargin = dp(context, 10) })
+
+        topBar.addView(battIcon, LinearLayout.LayoutParams(dp(context, 22), dp(context, 13)).apply { rightMargin = dp(context, 5) })
 
         battText.apply {
             text = "--%"
             styleLabel(11f, ConsoleTheme.inkSecondary, tabular = true)
         }
         topBar.addView(battText, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 12) })
+        applyStatusBarPrefs()
 
         clockText.apply {
             text = clockFmt.format(Date())
@@ -452,9 +461,17 @@ internal class ConsoleShellView(
         emptySubtitle.setTextColor(ConsoleTheme.inkSecondary)
         emptyBtn.setTextColor(ConsoleTheme.bg)
         emptyBtn.background = ConsoleTheme.pillBg(context, ConsoleTheme.focusRing)
-        battIcon.imageTintList = secTint
-        battText.setTextColor(ConsoleTheme.inkSecondary)
+        battIcon.refreshTheme()
+        battText.setTextColor(
+            when {
+                lastBattCharging -> ConsoleTheme.success
+                lastBattPct in 0..15 -> ConsoleTheme.danger
+                lastBattPct in 16..30 -> ConsoleTheme.warning
+                else -> ConsoleTheme.inkSecondary
+            }
+        )
         clockText.setTextColor(ConsoleTheme.ink)
+        applyStatusBarPrefs()
         updateClockAndWifi()
         rebuildStrip()
         rebuildLegend()
@@ -488,12 +505,37 @@ internal class ConsoleShellView(
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_TIME_TICK)
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             }
             val sticky = runCatching { context.registerReceiver(systemReceiver, filter) }.getOrNull()
             systemReceiverRegistered = true
             if (sticky != null) updateBattery(sticky)
         }
+        applyStatusBarPrefs()
         updateClockAndWifi()
+    }
+
+    fun applyStatusBarPrefs() {
+        val showWifi = ConsoleStore.showWifiIcon(context)
+        val showBt = ConsoleStore.showBluetoothIcon(context)
+        val battMode = ConsoleStore.batteryDisplayMode(context)
+        val showBattIcon = battMode == BatteryDisplayMode.BOTH || battMode == BatteryDisplayMode.ICON
+        val showBattPct = battMode == BatteryDisplayMode.BOTH || battMode == BatteryDisplayMode.PERCENT
+
+        wifiIcon.visibility = if (showWifi) View.VISIBLE else View.GONE
+        btIcon.visibility = if (showBt) View.VISIBLE else View.GONE
+        battIcon.visibility = if (showBattIcon) View.VISIBLE else View.GONE
+        battText.visibility = if (showBattPct) View.VISIBLE else View.GONE
+
+        (battIcon.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.rightMargin = dp(context, if (showBattPct) 5 else 12)
+            battIcon.layoutParams = lp
+        }
+        (wifiIcon.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.rightMargin = dp(context, if (showBt) 8 else 10)
+            wifiIcon.layoutParams = lp
+        }
     }
 
     fun pauseSystemMonitors() {
@@ -747,14 +789,16 @@ internal class ConsoleShellView(
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         if (level >= 0) {
             val pct = (level * 100) / scale
+            lastBattPct = pct
+            lastBattCharging = charging
+            battIcon.update(pct, charging)
             battText.text = "$pct%"
             val color = when {
                 charging -> ConsoleTheme.success
                 pct <= 15 -> ConsoleTheme.danger
+                pct <= 30 -> ConsoleTheme.warning
                 else -> ConsoleTheme.inkSecondary
             }
-            battIcon.setImageResource(if (charging) R.drawable.ic_ui_charging else R.drawable.ic_ui_battery)
-            battIcon.imageTintList = android.content.res.ColorStateList.valueOf(color)
             battText.setTextColor(color)
         }
     }
@@ -762,13 +806,21 @@ internal class ConsoleShellView(
     private fun updateClockAndWifi() {
         clockText.text = clockFmt.format(Date())
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val connected = cm?.activeNetwork?.let { net ->
+        val wifiConnected = cm?.activeNetwork?.let { net ->
             cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         } == true
         wifiIcon.imageTintList = android.content.res.ColorStateList.valueOf(
-            if (connected) ConsoleTheme.inkSecondary else ConsoleTheme.inkMuted
+            if (wifiConnected) ConsoleTheme.inkSecondary else ConsoleTheme.inkMuted
         )
-        wifiIcon.alpha = if (connected) 1f else 0.4f
+        wifiIcon.alpha = if (wifiConnected) 1f else 0.35f
+
+        val btOn = runCatching {
+            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
+        }.getOrDefault(false)
+        btIcon.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (btOn) ConsoleTheme.accent else ConsoleTheme.inkMuted
+        )
+        btIcon.alpha = if (btOn) 1f else 0.35f
     }
 
     private fun haptic() {
@@ -910,7 +962,11 @@ internal class ConsoleShellView(
                 applyTheme()
                 onThemeChangedExternal()
             },
-            onUiPrefsChanged = { rebuildLegend() },
+            onUiPrefsChanged = {
+                rebuildLegend()
+                applyStatusBarPrefs()
+                updateClockAndWifi()
+            },
             onClearArtCache = { clearArtCache() },
             onCheckUpdates = onCheckUpdates,
             onInstallUpdate = onInstallUpdate,
@@ -1111,20 +1167,18 @@ internal class ConsoleShellView(
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 9))
                 }
-                val thumbFrame = FrameLayout(context).apply {
-                    background = ConsoleTheme.flatBox(context, ConsoleTheme.surfaceElevated, 9f)
-                    clipToOutline = true
-                }
-                val art = ImageView(context).apply {
-                    setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
-                }
+                val thumbFrame = FrameLayout(context)
+                val art = CoverStageView(context)
                 thumbFrame.addView(art, LayoutParams(-1, -1))
-                val favStar = ConsoleTheme.iconView(context, R.drawable.ic_ui_star, 15, ConsoleTheme.warning)
-                thumbFrame.addView(favStar, LayoutParams(dp(context, 15), dp(context, 15), Gravity.TOP or Gravity.END).apply {
+                val favStar = ConsoleTheme.iconView(context, R.drawable.ic_ui_star, 14, ConsoleTheme.warning).apply {
+                    background = ConsoleTheme.pillBg(context, 0xA80E1014.toInt())
+                    setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+                }
+                thumbFrame.addView(favStar, LayoutParams(dp(context, 22), dp(context, 22), Gravity.TOP or Gravity.END).apply {
                     topMargin = dp(context, 6)
                     rightMargin = dp(context, 6)
                 })
-                card.addView(thumbFrame, LinearLayout.LayoutParams(-1, dp(context, 110)))
+                card.addView(thumbFrame, LinearLayout.LayoutParams(-1, sdp(context, 126)))
 
                 val title = TextView(context).apply {
                     styleBody(12.5f, ConsoleTheme.ink, bold = true)
@@ -1155,8 +1209,8 @@ internal class ConsoleShellView(
             val curTheme = ConsoleTheme.currentTheme
             val curScale = ConsoleTheme.uiScale
             if (holder.lastTheme != curTheme || holder.lastScale != curScale) {
-                holder.thumbFrame.background = ConsoleTheme.flatBox(context, ConsoleTheme.surfaceElevated, 9f)
-                (holder.thumbFrame.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 110)
+                holder.art.refreshTheme()
+                (holder.thumbFrame.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 126)
                 holder.title.styleBody(12.5f, ConsoleTheme.ink, bold = true)
                 holder.tag.styleLabel(10f, ConsoleTheme.inkMuted)
                 holder.lastTheme = curTheme
@@ -1178,8 +1232,6 @@ internal class ConsoleShellView(
             holder.tag.text = ConsoleTheme.platformShortName(item.platform)
             holder.tag.setTextColor(if (focused) accent else ConsoleTheme.inkMuted)
             holder.favStar.visibility = if (!item.isApp && ConsoleStore.isFavorite(favorites, item.id)) View.VISIBLE else View.GONE
-            val pad = dp(context, if (item.isApp) 12 else 4)
-            holder.art.setPadding(pad, pad, pad, pad)
             artCache.bind(holder.art, item.id, item.platform, accent)
             return card
         }
@@ -1187,7 +1239,7 @@ internal class ConsoleShellView(
 
     private class CardHolder(
         val thumbFrame: FrameLayout,
-        val art: ImageView,
+        val art: CoverStageView,
         val favStar: ImageView,
         val title: TextView,
         val tag: TextView,
