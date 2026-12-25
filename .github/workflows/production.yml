@@ -19,19 +19,28 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+    outputs:
+      available: ${{ steps.fetch.outputs.available }}
     steps:
       - name: Fetch PokeDaisy's source
+        id: fetch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           asset="$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq \
             '.[] | select(.tag_name == "pokedaisy-source-aa150a5") | .assets[]
               | select(.name == "pokedaisy-1.7.0-aa150a5-libretro-source.tar.gz") | .id' | head -n1)"
-          [ -n "$asset" ] || { echo "PokeDaisy 1.7.0 source not found in the draft release pokedaisy-source-aa150a5" >&2; exit 1; }
+          if [ -z "$asset" ]; then
+            echo "::warning::Draft release pokedaisy-source-aa150a5 not found; build-pokedaisy-android.sh will fetch pinned upstream source"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           gh api -H "Accept: application/octet-stream" \
             "repos/${{ github.repository }}/releases/assets/$asset" > pokedaisy-source.tar.gz
           echo "5d4a19885a7b24fe5ef5f7f414b686c4fd8a008e23ebcb11e115f01693cd0029  pokedaisy-source.tar.gz" | sha256sum -c -
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6
+        if: steps.fetch.outputs.available == 'true'
         with:
           name: pokedaisy-source
           path: pokedaisy-source.tar.gz
@@ -173,7 +182,7 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
           bash scripts/build-pico8-core-android.sh
       - uses: actions/download-artifact@v7
-        if: steps.cores.outputs.cache-hit != 'true'
+        if: steps.cores.outputs.cache-hit != 'true' && needs.pokedaisy-source.outputs.available == 'true'
         with:
           name: pokedaisy-source
           path: ${{ runner.temp }}/pokedaisy
@@ -181,9 +190,11 @@ jobs:
         if: steps.cores.outputs.cache-hit != 'true'
         run: |
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
-          # PokeDaisy 1.7.0's source (the pokedaisy-source job); the
-          # script checks its SHA-256.
-          export POKEDAISY_SOURCE="$RUNNER_TEMP/pokedaisy/pokedaisy-source.tar.gz"
+          # Use the draft release tarball when available; otherwise fall back to
+          # the pinned upstream commit inside scripts/build-pokedaisy-android.sh.
+          if [ -f "$RUNNER_TEMP/pokedaisy/pokedaisy-source.tar.gz" ]; then
+            export POKEDAISY_SOURCE="$RUNNER_TEMP/pokedaisy/pokedaisy-source.tar.gz"
+          fi
           bash scripts/build-pokedaisy-android.sh
       - name: Assemble signed ARM64 release
         env:
@@ -414,13 +425,13 @@ jobs:
 
   publish:
     # Only the explicit release merge into main publishes a stable release:
-    # its commit title must be "release: slot. for Android vX.Y.Z" with
-    # X.Y.Z = versionName. No beta, branch CI, manual run or tag push
-    # can publish.
+    # its commit title must be "release: ko.slot vX.Y.Z" (or upstream
+    # "release: slot. for Android vX.Y.Z") matching versionName.
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      startsWith(github.event.head_commit.message, 'release: slot. for Android v')
+      (startsWith(github.event.head_commit.message, 'release: ko.slot v') ||
+       startsWith(github.event.head_commit.message, 'release: slot. for Android v'))
     needs: [arm64-apk, tests]
     runs-on: ubuntu-latest
     permissions:
@@ -439,15 +450,15 @@ jobs:
         run: |
           set -euo pipefail
           version="$(sed -nE 's/^ *versionName = "([^"]+)"$/\1/p' android/app/build.gradle.kts)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
             echo "::error::versionName $version is not a release version"; exit 1;
           }
           title="$(printf '%s\n' "$COMMIT_MESSAGE" | head -n1)"
-          [[ "$title" == "release: slot. for Android v$version"* ]] || {
+          [[ "$title" == "release: ko.slot v$version"* || "$title" == "release: slot. for Android v$version"* ]] || {
             echo "::error::Release title does not match versionName $version"; exit 1;
           }
           tag="v$version"
-          file="slot-for-android-$version-arm64.apk"
+          file="ko-slot-$version-arm64.apk"
           test "$GITHUB_REF" = "refs/heads/main"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -s release-assets/app-release.apk
@@ -491,7 +502,7 @@ jobs:
 
           gh release create "$tag" "release-assets/$file" release-assets/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
-            --title "slot. for Android v$version" \
+            --title "ko.slot v$version" \
             --notes-file RELEASE-NOTES.md
 
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
