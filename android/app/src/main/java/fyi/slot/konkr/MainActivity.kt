@@ -437,7 +437,12 @@ open class MainActivity : Activity() {
                     version, automatic)
             }
         }.apply {
-            onProgress = { percent -> if (!isDestroyed) nativeUpdateProgress(percent) }
+            onProgress = { percent ->
+                if (!isDestroyed) {
+                    nativeUpdateProgress(percent)
+                    consoleShell?.setUpdateProgress(percent)
+                }
+            }
         }
     }
     /** The slot. folder (2.5): the mirror on the card that travels. */
@@ -657,9 +662,15 @@ open class MainActivity : Activity() {
             if (modernUiActive && glGameSessionActive) {
                 if (labelsPlaying) {
                     glGameHasStarted = true
-                    glLoadingVeil?.let { rootFrame?.removeView(it); glLoadingVeil = null }
+                    glLaunchStartedAt = 0L
                 } else if (glGameHasStarted) {
                     returnToConsoleUi()
+                    return
+                } else if (glLaunchStartedAt > 0L &&
+                    SystemClock.uptimeMillis() - glLaunchStartedAt >= 10_000L
+                ) {
+                    SlotLog.w(TAG, "Core launch watchdog triggered after 10s for ${glLaunchUri.orEmpty()}")
+                    abortGameLaunch("Couldn't start game — returned home.")
                     return
                 }
             }
@@ -854,6 +865,15 @@ open class MainActivity : Activity() {
                 ).any { concise.contains(it, ignoreCase = true) }
                 SlotToast.makeText(this@MainActivity, concise,
                     if (needsAction) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                if (modernUiActive && glGameSessionActive && !glGameHasStarted && !nativeIsPlaying() &&
+                    (needsAction ||
+                        message.contains("not found", ignoreCase = true) ||
+                        message.contains("choose your rom", ignoreCase = true) ||
+                        message.contains("unsupported", ignoreCase = true))
+                ) {
+                    abortGameLaunch(toastMessage = null)
+                    return
+                }
             }
             // RetroArch-like achievement widget: cached official badge and
             // original Slot label font. Foreground-only, in our Activity frame,
@@ -971,12 +991,14 @@ open class MainActivity : Activity() {
     internal var consoleShell: fyi.slot.konkr.ui.ConsoleShellView? = null
     internal var inGameMenu: fyi.slot.konkr.ui.InGameMenuOverlay? = null
     internal var inGameKeyMapper: fyi.slot.konkr.input.KeyMapperOverlay? = null
-    internal var glLoadingVeil: View? = null
     internal var rootFrame: FrameLayout? = null
     internal var glRenderer: GLSurfaceView.Renderer? = null
     internal var modernUiActive: Boolean = false
     internal var glGameSessionActive: Boolean = false
     internal var glGameHasStarted: Boolean = false
+    internal var glLaunchStartedAt: Long = 0L
+    internal var glLaunchSerial: Int = 0
+    internal var glLaunchUri: String? = null
     internal var activeGamePlatform: String? = null
     internal var activeGameTitle: String = ""
     internal var startupSplash: View? = null
@@ -1654,6 +1676,10 @@ open class MainActivity : Activity() {
     @Deprecated("Android 12 back key")
     override fun onBackPressed() {
         if (duplicate) return
+        if (modernUiActive && glGameSessionActive && !glGameHasStarted && !nativeIsPlaying()) {
+            abortGameLaunch("Launch cancelled")
+            return
+        }
         if (modernUiActive && !glGameSessionActive) {
             consoleShell?.handleAction(fyi.slot.konkr.input.ConsoleAction.BACK)
             return
@@ -1890,6 +1916,7 @@ open class MainActivity : Activity() {
         stopRumble()
         stopSensors()
         carouselDozing = false
+        resetModernChordState()
         consoleShell?.dismissKeyboard()
         // Rust nativeSuspend aborts discovery/linked play; never keep a
         // multicast lock across Android background sleep.

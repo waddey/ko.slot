@@ -124,6 +124,7 @@ internal class ConsoleShellView(
     private var keyMapperOverlay: KeyMapperOverlay? = null
     private var updateStatusCode: Int = 0
     private var updateStatusText: String = ""
+    private var updateProgressPct: Int = -1
 
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val systemReceiver = object : BroadcastReceiver() {
@@ -524,7 +525,40 @@ internal class ConsoleShellView(
     fun setUpdateStatus(status: Int, available: String) {
         updateStatusCode = status
         updateStatusText = available
+        if (status != fyi.slot.konkr.SlotUpdater.DOWNLOADING) {
+            updateProgressPct = -1
+            if (scanBadge.text.startsWith("Updating")) scanBadge.visibility = View.GONE
+        }
         settingsOverlay?.setUpdateStatus(status, available)
+        if (status == fyi.slot.konkr.SlotUpdater.DOWNLOADING) {
+            settingsOverlay?.setUpdateProgress(updateProgressPct)
+        }
+    }
+
+    fun setUpdateProgress(percent: Int) {
+        updateProgressPct = percent
+        settingsOverlay?.setUpdateProgress(percent)
+        if (updateStatusCode == fyi.slot.konkr.SlotUpdater.DOWNLOADING) {
+            scanBadge.visibility = View.VISIBLE
+            scanBadge.text = if (percent in 0..100) "Updating $percent%" else "Updating…"
+        }
+    }
+
+    fun returnHome() {
+        keyMapperOverlay?.let { removeView(it) }
+        keyMapperOverlay = null
+        settingsOverlay?.let { removeView(it) }
+        settingsOverlay = null
+        actionSheet?.let { removeView(it) }
+        actionSheet = null
+        if (searchVisible) {
+            searchInput.setText("")
+            toggleSearch(false)
+        } else {
+            hideKeyboard()
+        }
+        rebuildLegend()
+        requestFocus()
     }
 
     fun clearArtCache() {
@@ -826,6 +860,9 @@ internal class ConsoleShellView(
             },
         )
         overlay.setUpdateStatus(updateStatusCode, updateStatusText)
+        if (updateStatusCode == fyi.slot.konkr.SlotUpdater.DOWNLOADING) {
+            overlay.setUpdateProgress(updateProgressPct)
+        }
         settingsOverlay = overlay
         addView(overlay, LayoutParams(-1, -1))
     }

@@ -89,6 +89,11 @@ internal class ConsoleSettingsOverlay(
     private var spaceCaptureTimeout: Runnable? = null
     private var updateCode: Int = 0
     private var updateAvailable: String = ""
+    private var updateProgress: Int = -1
+    private var updateSubView: TextView? = null
+    private var updateValView: TextView? = null
+    private var updateProgressTrack: FrameLayout? = null
+    private var updateProgressFill: View? = null
 
     fun refreshControllers() {
         if (Cat.entries[activeCat] == Cat.CONTROLS) {
@@ -104,8 +109,35 @@ internal class ConsoleSettingsOverlay(
     fun setUpdateStatus(code: Int, available: String) {
         updateCode = code
         updateAvailable = available
+        if (code != fyi.slot.konkr.SlotUpdater.DOWNLOADING) updateProgress = -1
         if (Cat.entries[activeCat] == Cat.SYSTEM) {
             rebuildRight()
+        }
+    }
+
+    fun setUpdateProgress(percent: Int) {
+        updateProgress = percent
+        if (Cat.entries[activeCat] != Cat.SYSTEM) return
+        if (updateCode != fyi.slot.konkr.SlotUpdater.DOWNLOADING) return
+        val sub = updateSubView
+        val valView = updateValView
+        val track = updateProgressTrack
+        val fill = updateProgressFill
+        if (sub == null || valView == null || track == null || fill == null) {
+            rebuildRight()
+            return
+        }
+        sub.text = if (percent in 0..100) "Downloading $percent% · Verifying checksum" else "Downloading package…"
+        valView.text = if (percent in 0..100) "$percent%" else "…"
+        track.visibility = View.VISIBLE
+        track.post {
+            val w = track.width
+            if (w > 0) {
+                val frac = if (percent in 0..100) percent / 100f else 0.35f
+                val targetW = (w * frac).toInt().coerceIn(dp(context, 4), w)
+                fill.layoutParams = (fill.layoutParams as FrameLayout.LayoutParams).apply { width = targetW }
+                fill.requestLayout()
+            }
         }
     }
 
@@ -257,6 +289,10 @@ internal class ConsoleSettingsOverlay(
         rightRows.clear()
         rowViews.clear()
         rightBox.removeAllViews()
+        updateSubView = null
+        updateValView = null
+        updateProgressTrack = null
+        updateProgressFill = null
         val cat = Cat.entries[activeCat]
         rightHeading.text = cat.label
 
@@ -431,13 +467,19 @@ internal class ConsoleSettingsOverlay(
                 })
             }
             Cat.SYSTEM -> {
+                val isDownloading = updateCode == fyi.slot.konkr.SlotUpdater.DOWNLOADING
                 val (updTitle, updSub, updVal, updColor) = when (updateCode) {
-                    fyi.slot.konkr.SlotUpdater.CHECKING -> listOf("Checking for Updates…", "Contacting GitHub Releases", "WAIT", ConsoleTheme.inkSecondary)
-                    fyi.slot.konkr.SlotUpdater.DOWNLOADING -> listOf("Downloading Update…", "Verifying SHA-256 checksum", "BUSY", ConsoleTheme.accent)
-                    fyi.slot.konkr.SlotUpdater.READY -> listOf("Install Update v$updateAvailable", "Downloaded & verified — tap to install", "INSTALL", ConsoleTheme.success)
-                    fyi.slot.konkr.SlotUpdater.AVAILABLE -> listOf("Update Available: v$updateAvailable", "Tap to download from GitHub Releases", "UPDATE", ConsoleTheme.accent)
-                    fyi.slot.konkr.SlotUpdater.FAILED -> listOf("Update Check Failed", "Tap to retry GitHub Releases", "RETRY", ConsoleTheme.danger)
-                    else -> listOf("Check for Updates", "Up to date (waddey/slot-for-android-lowram)", "CHECK", ConsoleTheme.accent)
+                    fyi.slot.konkr.SlotUpdater.CHECKING -> listOf("Checking for Updates…", "Looking for a newer release", "WAIT", ConsoleTheme.inkSecondary)
+                    fyi.slot.konkr.SlotUpdater.DOWNLOADING -> listOf(
+                        "Downloading Update…",
+                        if (updateProgress in 0..100) "Downloading $updateProgress% · Verifying checksum" else "Downloading package…",
+                        if (updateProgress in 0..100) "$updateProgress%" else "…",
+                        ConsoleTheme.accent,
+                    )
+                    fyi.slot.konkr.SlotUpdater.READY -> listOf("Install Update v$updateAvailable", "Downloaded & verified — select to install", "INSTALL", ConsoleTheme.success)
+                    fyi.slot.konkr.SlotUpdater.AVAILABLE -> listOf("Update Available: v$updateAvailable", "Select to download and install", "UPDATE", ConsoleTheme.accent)
+                    fyi.slot.konkr.SlotUpdater.FAILED -> listOf("Update Check Failed", "Select to try again", "RETRY", ConsoleTheme.danger)
+                    else -> listOf("Check for Updates", "You are on the latest version", "CHECK", ConsoleTheme.accent)
                 }
                 rightRows.add(SettingRow(
                     title = updTitle as String,
@@ -447,15 +489,16 @@ internal class ConsoleSettingsOverlay(
                 ) {
                     if (updateCode == fyi.slot.konkr.SlotUpdater.AVAILABLE || updateCode == fyi.slot.konkr.SlotUpdater.READY) {
                         onInstallUpdate()
-                    } else {
+                    } else if (!isDownloading) {
                         onCheckUpdates()
-                        note("Checking GitHub Releases…")
+                        note("Checking for updates…")
                     }
                 })
                 rightRows.add(SettingRow("RetroAchievements", "Sign in or manage achievement notices", "OPEN", ConsoleTheme.inkSecondary) {
                     onClose()
                     onOpenRa()
                 })
+                rightRows.add(SettingRow("Shortcut", "Press START + SELECT anytime to go Home", "HOME", ConsoleTheme.inkMuted, interactive = false))
                 rightRows.add(SettingRow("Version", "ko.slot — Modern Kotlin Console", "v$versionName", ConsoleTheme.inkSecondary, interactive = false))
                 rightRows.add(SettingRow("Credits & Open Source", "Baggio94 · Brandon Kowalski · Markus · Libretro · RA", "VIEW", ConsoleTheme.accent) {
                     onShowCredits()
@@ -484,19 +527,46 @@ internal class ConsoleSettingsOverlay(
                 styleBody(13.5f, if (row.interactive) ConsoleTheme.ink else ConsoleTheme.inkSecondary, bold = true)
             })
             if (row.subtitle.isNotEmpty()) {
-                textCol.addView(TextView(context).apply {
+                val subTv = TextView(context).apply {
                     text = row.subtitle
                     styleLabel(11f, ConsoleTheme.inkMuted)
                     setPadding(0, dp(context, 2), 0, 0)
+                }
+                textCol.addView(subTv)
+                if (cat == Cat.SYSTEM && idx == 0) updateSubView = subTv
+            }
+            if (cat == Cat.SYSTEM && idx == 0 && updateCode == fyi.slot.konkr.SlotUpdater.DOWNLOADING) {
+                val track = FrameLayout(context).apply {
+                    background = ConsoleTheme.flatBox(context, ConsoleTheme.borderStrong, 2f)
+                }
+                val fill = View(context).apply {
+                    background = ConsoleTheme.flatBox(context, ConsoleTheme.accent, 2f)
+                }
+                track.addView(fill, FrameLayout.LayoutParams(dp(context, 4), -1))
+                textCol.addView(track, LinearLayout.LayoutParams(-1, dp(context, 4)).apply {
+                    topMargin = dp(context, 6)
                 })
+                updateProgressTrack = track
+                updateProgressFill = fill
+                track.post {
+                    val w = track.width
+                    if (w > 0) {
+                        val frac = if (updateProgress in 0..100) updateProgress / 100f else 0.35f
+                        val targetW = (w * frac).toInt().coerceIn(dp(context, 4), w)
+                        fill.layoutParams = (fill.layoutParams as FrameLayout.LayoutParams).apply { width = targetW }
+                        fill.requestLayout()
+                    }
+                }
             }
             v.addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
             if (row.value.isNotEmpty()) {
-                v.addView(TextView(context).apply {
+                val valTv = TextView(context).apply {
                     text = row.value
                     styleLabel(11.5f, row.valueColor, tabular = true)
                     setPadding(dp(context, 12), 0, 0, 0)
-                })
+                }
+                v.addView(valTv)
+                if (cat == Cat.SYSTEM && idx == 0) updateValView = valTv
             }
             rowViews.add(v)
             rightBox.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 4) })

@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.0-modern (APK)](https://img.shields.io/badge/Download-v4.3.0--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk)
+[![Download v4.3.1-modern (APK)](https://img.shields.io/badge/Download-v4.3.1--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.1-modern/slot-for-android-4.3.1-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases)
 
 ---
@@ -14,6 +14,19 @@
 Originally forked from `slot. for Android` as a low-RAM build for **3 GB RAM handhelds** (such as the **Ayaneo Pocket Air Mini** — MT8185V, 1280×960, GammaOS Next Lite), **`ko.slot`** has evolved into a **pure-Kotlin Minimal Flat Dark console OS** with zero OpenGL overhead while browsing.
 
 When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, zero polling loop)** — saving RAM and battery life. The native libretro engine wakes lazily *only* when you press Confirm to play a game, launching straight into the core and returning cleanly to Kotlin on exit.
+
+### Key Highlights (`v4.3.1-modern`)
+- **Instant Core Launch Fixes & No Loading Screen**
+  - Fixed Game Boy (and all core) launch hangs caused by `DirectLaunch` / `GameReady` ordering races, stale shelf lookups, blocked `a_down_at` state, and swallowed launch errors.
+  - Added a direct library fallback inside Rust `DirectLaunch` and prevented `GLSurfaceView` from dozing during core launch.
+  - Removed the `"Loading <platform> core…"` veil completely — transitions cleanly over flat black straight into the running core, just like upstream `slot.`.
+- **Guaranteed Escape Hatch & Automatic Recovery**
+  - Pressing **`B` / `BACK` / `MODE` / `START + SELECT`** while a launch is starting immediately cancels it and returns cleanly to the home screen.
+  - SAF errors, core open failures, and a 10-second launch watchdog automatically recover to the home screen with a clear toast instead of hanging.
+- **`START + SELECT` Always Goes Home**
+  - Pressing **`START + SELECT`** (in either press order, including any handheld extra/Space key mapped to `SELECT`) always returns Home from gameplay, pending launches, pause menus, settings, search, or action sheets.
+- **Live Update Download Progress & Clean Settings UI**
+  - Shows a live flat progress bar (`0%`–`100%`) and percentage counter inside **Settings → System → Check for Updates** (plus top-bar progress while downloading) and hides raw repository URLs from the UI.
 
 ### Key Highlights (`v4.3.0-modern`)
 - **Dark, AMOLED Black & Light Theme Modes**
@@ -58,7 +71,8 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.3.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.3.0-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/SHA256SUMS.txt) | **Dark / AMOLED Black / Light theme modes**, **brand-new `ko.slot` icon** (adaptive, monochrome, PNG mipmaps, splash), **real Android app icons** in Apps, **bulletproof keyboard auto-hide**, **universal handheld brand compatibility** (brand-neutral menus), **improved key detection & assignment** (250ms arm guard, stick-drift filter, trigger dedup, multi extra keys, live mapping history). |
+| **[`v4.3.1-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.3.1-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.1-modern/slot-for-android-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |
+| [`v4.3.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.3.0-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.3.0-modern/SHA256SUMS.txt) | **Dark / AMOLED Black / Light theme modes**, **brand-new `ko.slot` icon** (adaptive, monochrome, PNG mipmaps, splash), **real Android app icons** in Apps, **bulletproof keyboard auto-hide**, **universal handheld brand compatibility** (brand-neutral menus), **improved key detection & assignment** (250ms arm guard, stick-drift filter, trigger dedup, multi extra keys, live mapping history). |
 | [`v4.2.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.2.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.2.0-modern/slot-for-android-4.2.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.2.0-modern/SHA256SUMS.txt) | Rebranded to `ko.slot`, `dispatchKeyEvent` routing, Display & Icon Scaling, Controller Profiles & PlayStation SVGs, Android 14 Home stability fixes. |
 | [`v4.1.0-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.1.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/slot-for-android-4.1.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.1.0-modern/SHA256SUMS.txt) | Removed Classic Cartridge UI, fixed D-pad scrolling, 100% controller-only UX, modernized all dialogs & toasts. |
 | [`v4.0.1-modern`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v4.0.1-modern) | [APK (`fyi.slot.konkr`, 93.4 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/slot-for-android-4.0.1-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/slot-for-android-lowram/releases/download/v4.0.1-modern/SHA256SUMS.txt) | Parallel core loading + hover ROM pre-warming, 3-tab Key Detector & Mapper, live in-app GitHub updater status. |
@@ -81,7 +95,8 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 | **L2** | Toggle Quick Search | L2 / Rewind |
 | **R2** | Jump to next letter (`A–Z`) | R2 / Fast Forward |
 | **START** | Open 2-Pane Settings | START |
-| **SELECT / Ayaneo Space (`753`/`754`)** | Quick Search | `SELECT` (`SELECT+X` Pause Menu, `SELECT+START` Exit) |
+| **SELECT / Extra Key** | Quick Search | `SELECT` (`SELECT+X` Pause Menu, **`START+SELECT` Always Go Home**) |
+| **START + SELECT** *(either order)* | **Always return to Home grid** | **Always Save & Exit / Abort Launch to Home** |
 | **MODE** | Open Settings | Pause Overlay (Resume, Key Mapper, Save & Exit) |
 
 ---
@@ -112,7 +127,7 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 ```bash
 # 1. Build native libretro host library (Rust 1.96 + NDK r27c)
-export SLOT_VERSION=4.3.0-modern
+export SLOT_VERSION=4.3.1-modern
 cargo +1.96 build --locked --release --target aarch64-linux-android -p slot-android
 llvm-strip --strip-unneeded target/aarch64-linux-android/release/libslot_android.so
 

@@ -428,6 +428,8 @@ impl Engine {
         self.polaroids = None;
         self.requested_uri = None;
         self.prepared_rom = None;
+        self.direct_ready = None;
+        self.direct_play = false;
         self.link_identity = None;
         self.link_mode_override = None;
         self.game_emulation = None;
@@ -465,9 +467,21 @@ impl Engine {
 
     /// The game could not start.
     pub(super) fn on_game_error(&mut self, uri: String, message: String) {
-        if !self.inserted || !self.awaiting_game
-            || self.requested_uri.as_deref() != Some(uri.as_str())
-        {
+        if self.direct_ready.as_ref().is_some_and(|(u, _)| u == &uri) {
+            self.direct_ready = None;
+        }
+        let matching = self.inserted && self.awaiting_game
+            && self.requested_uri.as_deref() == Some(uri.as_str());
+        if !matching {
+            if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+                if let Some(text) = message.strip_prefix("say:") {
+                    crate::game::log_launch_timing(&format!("Early launch held: {text}"));
+                    set_message(text.to_string());
+                } else if message.strip_prefix("quiet:").is_none() {
+                    set_error_message(game_error_text(&message), &message);
+                }
+                self.direct_play = false;
+            }
             return;
         }
         // "say:" a sentence for the player as is; "quiet:" the player
@@ -484,6 +498,7 @@ impl Engine {
         self.awaiting_game = false;
         self.android_handed = false;
         self.android_powering = false;
+        self.direct_play = false;
         self.inserted = false;
         self.requested_uri = None;
         self.prepared_rom = None;

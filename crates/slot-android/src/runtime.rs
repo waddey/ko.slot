@@ -2720,6 +2720,23 @@ impl Engine {
                         }
                     }
                 }
+                if found.is_none() {
+                    let entry = {
+                        let state = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
+                        state.entries.as_ref()
+                            .and_then(|entries| entries.iter().find(|e| e.uri == uri))
+                            .cloned()
+                    };
+                    if let Some(entry) = entry {
+                        let buckets = crate::library::carts_by_platform(&[entry]);
+                        if let Some((sid, mut carts)) = buckets.into_iter().enumerate().find(|(_, v)| !v.is_empty()) {
+                            if sid < self.shelves.len() {
+                                self.shelves[sid].carts.push(carts.remove(0));
+                                found = Some((sid, self.shelves[sid].carts.len() - 1));
+                            }
+                        }
+                    }
+                }
                 if let Some((sid, idx)) = found {
                     self.active = sid;
                     self.shelves[sid].select(idx);
@@ -2733,7 +2750,10 @@ impl Engine {
                     self.pending_game = None;
                     self.screen_ready = None;
                     self.exiting_screen = false;
+                    self.eject_hold_remaining = 0.0;
                     self.eject_sound_armed = false;
+                    self.a_down_at = None;
+                    self.buttons = 0;
                     if let Some((_, path)) = self.direct_ready.take().filter(|(u, _)| u == &uri) {
                         self.awaiting_game = false;
                         self.prepared_rom = Some(path);
@@ -2744,6 +2764,11 @@ impl Engine {
                     }
                     crate::frame_watch::insert_started();
                 } else {
+                    self.direct_play = false;
+                    self.inserted = false;
+                    self.awaiting_game = false;
+                    self.requested_uri = None;
+                    self.prepared_rom = None;
                     set_message("Game not found in library.".into());
                 }
             }
@@ -3725,7 +3750,7 @@ impl Engine {
                 y: 0.0,
                 w: out_w() as f32,
                 h: OUT_H as f32,
-                colour: [14.0 / 255.0, 16.0 / 255.0, 20.0 / 255.0, 1.0],
+                colour: [0.0, 0.0, 0.0, 1.0],
             }];
             self.gpu.fit(self.size);
             self.gpu.begin_frame();

@@ -118,7 +118,11 @@ internal class InGameMenuOverlay(
         hints.addView(TextView(context).apply {
             text = "Resume"
             styleLabel(10.5f, ConsoleTheme.inkSecondary)
-            setPadding(dp(context, 5), 0, 0, 0)
+            setPadding(dp(context, 5), 0, dp(context, 14), 0)
+        })
+        hints.addView(TextView(context).apply {
+            text = "START + SELECT — Go Home"
+            styleLabel(10.5f, ConsoleTheme.inkMuted)
         })
         card.addView(hints)
 

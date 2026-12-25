@@ -102,13 +102,23 @@ impl Engine {
                 Err(error) => {
                     set_error_message(&format!("Couldn't start {}.", core.text()), &error);
                     self.inserted = false;
+                    self.awaiting_game = false;
+                    self.direct_play = false;
                     self.requested_uri = None;
+                    self.prepared_rom = None;
+                    self.pending_game = None;
+                    self.direct_ready = None;
                 }
             }
         } else {
             set_message("Choose your ROM folder first.".into());
             self.inserted = false;
+            self.awaiting_game = false;
+            self.direct_play = false;
             self.requested_uri = None;
+            self.prepared_rom = None;
+            self.pending_game = None;
+            self.direct_ready = None;
         }
     }
 

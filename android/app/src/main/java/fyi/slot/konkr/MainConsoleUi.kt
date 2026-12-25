@@ -157,6 +157,12 @@ internal fun MainActivity.ensureGlSurface() {
 private var pendingWarmUri: String? = null
 private var warmDebounceRun: Runnable? = null
 private var modernSelectHeld: Boolean = false
+private var modernStartHeld: Boolean = false
+
+internal fun MainActivity.resetModernChordState() {
+    modernSelectHeld = false
+    modernStartHeld = false
+}
 
 internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
     if (uri == pendingWarmUri || glGameSessionActive) return
@@ -186,64 +192,83 @@ internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, 
     ConsoleStore.recordRecent(filesDir, entry.uri)
     activeGamePlatform = entry.platform
     activeGameTitle = entry.displayTitle.ifBlank { entry.title }.ifBlank { entry.filename }
+    glLaunchSerial++
+    glLaunchUri = entry.uri
+    glLaunchStartedAt = android.os.SystemClock.uptimeMillis()
     glGameSessionActive = true
     glGameHasStarted = false
+    resetModernChordState()
 
-    // Start staging/unzipping the ROM immediately at T=0ms in parallel with GL init!
+    // Hide Kotlin home screen over pure black — clean transition straight into the core frame.
+    frame.setBackgroundColor(0xFF000000.toInt())
+    consoleShell?.visibility = View.GONE
+
+    // Queue DirectLaunch strictly before loadGameFromSaf so Input::DirectLaunch precedes GameReady/GameError.
+    nativeLaunchDirect(entry.uri, fresh)
+
+    // Start staging/unzipping the ROM immediately in parallel with GL init.
     raLaunchPending = true
     raLaunchRequestedAt = android.os.SystemClock.elapsedRealtime()
     raPendingGameNotice = null
     loadGameFromSaf(entry.uri)
 
-    // Lazily create and wake GLSurfaceView only when a game is actually launched
+    // Lazily create and wake GLSurfaceView only when a game is actually launched.
     ensureGlSurface()
     view.surfaceView.visibility = View.VISIBLE
     view.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
     view.onResume()
     view.queueEvent { nativePresentationResume() }
+    wakeCarouselRender()
 
-    // Hide Kotlin home screen so zero extra view drawing occurs during gameplay
-    consoleShell?.visibility = View.GONE
-
-    // Show clean flat loading indicator until first core frame arrives
-    if (glLoadingVeil == null) {
-        val veil = FrameLayout(this).apply {
-            setBackgroundColor(ConsoleTheme.bg)
-            isClickable = true
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        box.addView(ConsoleTheme.iconView(this, ConsoleTheme.platformIcon(entry.platform), 34, ConsoleTheme.platformAccent(entry.platform)))
-        box.addView(TextView(this).apply {
-            text = activeGameTitle
-            styleTitle(18f)
-            setPadding(0, dp(this@launchGameFromConsoleUi, 14), 0, dp(this@launchGameFromConsoleUi, 4))
-            gravity = Gravity.CENTER
-            maxLines = 2
-        })
-        box.addView(TextView(this).apply {
-            text = "Loading ${ConsoleTheme.platformDisplayName(entry.platform)} core…"
-            styleLabel(12f, ConsoleTheme.inkSecondary)
-            gravity = Gravity.CENTER
-        })
-        veil.addView(box, FrameLayout.LayoutParams(dp(this, 420), -2, Gravity.CENTER))
-        glLoadingVeil = veil
-        frame.addView(veil, FrameLayout.LayoutParams(-1, -1))
-    }
-
-    // Start the native supervision loop for audio, launches, saves & RA
+    // Start the native supervision loop for audio, launches, saves & RA.
     uiHandler.removeCallbacks(pulse)
     uiHandler.removeCallbacks(rumblePulse)
     uiHandler.post(pulse)
     uiHandler.post(rumblePulse)
+}
 
-    val launchQueued = Runnable {
-        nativeLaunchDirect(entry.uri, fresh)
-        wakeCarouselRender()
+internal fun MainActivity.abortGameLaunch(toastMessage: String? = null) {
+    if (!glGameSessionActive) return
+    glLaunchSerial++
+    glLaunchStartedAt = 0L
+    glLaunchUri = null
+    nativeExitGame()
+    returnToConsoleUi()
+    if (!toastMessage.isNullOrBlank()) {
+        SlotToast.makeText(this, toastMessage, Toast.LENGTH_LONG).show()
     }
-    view.queueEvent(launchQueued)
+}
+
+internal fun MainActivity.onGameLaunchAborted(rawUri: String, rawMessage: String) {
+    if (!modernUiActive || !glGameSessionActive || glGameHasStarted || glLaunchUri != rawUri) return
+    val concise = when {
+        rawMessage.startsWith("say:") -> rawMessage.removePrefix("say:").trim()
+        rawMessage.startsWith("quiet:") -> null
+        else -> SlotToast.userMessage(rawMessage)
+    }
+    abortGameLaunch(concise)
+}
+
+internal fun MainActivity.goHomeFromChord() {
+    resetModernChordState()
+    if (glGameSessionActive) {
+        inGameKeyMapper?.let { rootFrame?.removeView(it) }
+        inGameKeyMapper = null
+        hideInGameMenu(resumeGame = false)
+        if (nativeIsPlaying()) {
+            nativeExitGame()
+            wakeCarouselRender()
+            uiHandler.postDelayed({
+                if (modernUiActive && glGameSessionActive && !nativeIsPlaying()) {
+                    returnToConsoleUi()
+                }
+            }, 1500L)
+        } else {
+            abortGameLaunch("Returned home")
+        }
+    } else {
+        consoleShell?.returnHome()
+    }
 }
 
 internal fun MainActivity.returnToConsoleUi() {
@@ -251,14 +276,15 @@ internal fun MainActivity.returnToConsoleUi() {
     hideInGameMenu()
     inGameKeyMapper?.let { rootFrame?.removeView(it) }
     inGameKeyMapper = null
-    glLoadingVeil?.let { rootFrame?.removeView(it) }
-    glLoadingVeil = null
 
     glGameSessionActive = false
     glGameHasStarted = false
-    modernSelectHeld = false
+    glLaunchStartedAt = 0L
+    glLaunchUri = null
+    resetModernChordState()
     activeGamePlatform = null
     activeGameTitle = ""
+    rootFrame?.setBackgroundColor(ConsoleTheme.bg)
 
     uiHandler.removeCallbacks(pulse)
     uiHandler.removeCallbacks(rumblePulse)
@@ -371,6 +397,26 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
     val effectiveCode = if (isSpaceKey) KeyEvent.KEYCODE_BUTTON_SELECT else keyCode
     val trigger = KeyTrigger.fromKeyEvent(effectiveCode, if (isSpaceKey) 0 else event.scanCode)
 
+    // Track START and SELECT regardless of press order so START+SELECT always goes Home.
+    if (effectiveCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+        modernSelectHeld = pressed
+    } else if (effectiveCode == KeyEvent.KEYCODE_BUTTON_START) {
+        modernStartHeld = pressed
+    }
+    if (pressed && event.repeatCount == 0 && modernSelectHeld && modernStartHeld) {
+        goHomeFromChord()
+        return true
+    }
+
+    // Escape hatch while a core launch is still starting / hanging.
+    if (glGameSessionActive && !glGameHasStarted && !nativeIsPlaying() &&
+        pressed && event.repeatCount == 0 &&
+        effectiveCode in setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_MODE)
+    ) {
+        abortGameLaunch("Launch cancelled")
+        return true
+    }
+
     // 4. Active in-game overlays
     inGameMenu?.let { menu ->
         if (pressed && event.repeatCount == 0) {
@@ -426,7 +472,6 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
     // 6. Actively playing a retro game: SELECT/Space combos, hotkeys, and per-platform remaps
     if (glGameSessionActive) {
         if (effectiveCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            modernSelectHeld = pressed
             if (isSpaceKey) {
                 // Send directly as Player 1 SELECT (never dropped due to separate keypad deviceId!)
                 EmulationDiagnostics.input(keyCode, pressed, event, KeyEvent.KEYCODE_BUTTON_SELECT)
@@ -440,11 +485,6 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
             if (modernSelectHeld && effectiveCode == KeyEvent.KEYCODE_BUTTON_X) {
                 modernSelectHeld = false
                 showInGameMenu()
-                return true
-            }
-            if (modernSelectHeld && effectiveCode == KeyEvent.KEYCODE_BUTTON_START) {
-                modernSelectHeld = false
-                nativeExitGame()
                 return true
             }
             when (keyEngine.matchInGameAction(trigger)) {
