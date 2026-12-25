@@ -62,6 +62,7 @@ internal class ConsoleShellView(
     private val onHideGame: (uri: String) -> Unit,
     private val onConfirmHideGame: (title: String, onConfirmed: () -> Unit) -> Unit = { _, go -> go() },
     private val onRestoreHiddenGames: () -> Unit = {},
+    private val onRemoveDuplicateRoms: () -> Unit = {},
     private val onThemeChangedExternal: () -> Unit = {},
     private val onTogglePlatform: (platformKey: String, hideNow: Boolean) -> Unit,
     private val onPickRomFolder: () -> Unit,
@@ -559,6 +560,8 @@ internal class ConsoleShellView(
         applyFilter()
     }
 
+    fun currentRoms(): List<RomLibrary.IndexEntry> = allRoms
+
     fun setGames(entries: List<RomLibrary.IndexEntry>) {
         allRoms = entries.sortedBy { it.displayTitle.ifBlank { it.title }.lowercase(Locale.ROOT) }
         romsByUri = allRoms.associateBy { it.uri }
@@ -949,6 +952,7 @@ internal class ConsoleShellView(
             onPickBiosFolder = onPickBiosFolder,
             onRefreshLibrary = onRefreshLibrary,
             onRestoreHiddenGames = onRestoreHiddenGames,
+            onRemoveDuplicateRoms = onRemoveDuplicateRoms,
             onPickSaveFolder = onPickSaveFolder,
             onPickStateFolder = onPickStateFolder,
             onTogglePlatform = { key, hideNow ->

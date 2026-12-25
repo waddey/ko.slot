@@ -38,6 +38,7 @@ internal class ConsoleSettingsOverlay(
     private val onPickBiosFolder: () -> Unit,
     private val onRefreshLibrary: () -> Unit,
     private val onRestoreHiddenGames: () -> Unit = {},
+    private val onRemoveDuplicateRoms: () -> Unit = {},
     private val onPickSaveFolder: () -> Unit,
     private val onPickStateFolder: () -> Unit,
     private val onTogglePlatform: (key: String, hideNow: Boolean) -> Unit,
@@ -58,6 +59,7 @@ internal class ConsoleSettingsOverlay(
         PLATFORMS("Platforms", R.drawable.ic_ui_layers),
         CONTROLS("Controls & Keys", R.drawable.ic_ui_gamepad),
         DISPLAY("Display & UI", R.drawable.ic_ui_bolt),
+        ADVANCED("Advanced", R.drawable.ic_ui_sliders),
         SYSTEM("System", R.drawable.ic_ui_settings),
     }
 
@@ -306,10 +308,6 @@ internal class ConsoleSettingsOverlay(
                 rightRows.add(SettingRow("Choose ROM Folder", "Select where your games live") { onClose(); onPickRomFolder() })
                 rightRows.add(SettingRow("Choose BIOS Folder", "Required for Neo Geo, Lynx, PICO-8") { onClose(); onPickBiosFolder() })
                 rightRows.add(SettingRow("Refresh Library", "Re-scan your ROM folder now") { onClose(); onRefreshLibrary() })
-                rightRows.add(SettingRow("Restore Hidden Games", "Bring back any games hidden from your shelves", "RESTORE", ConsoleTheme.accent) {
-                    onRestoreHiddenGames()
-                    note("Restoring hidden games…")
-                })
                 rightRows.add(SettingRow("Choose Save Folder", "Shared battery / SRAM folder") { onClose(); onPickSaveFolder() })
                 rightRows.add(SettingRow("Choose Save State Folder", "Shared state snapshots folder") { onClose(); onPickStateFolder() })
             }
@@ -428,7 +426,6 @@ internal class ConsoleSettingsOverlay(
             Cat.DISPLAY -> {
                 val themeMode = ConsoleStore.themeMode(context)
                 val scaleStep = ConsoleStore.uiScaleStep(context)
-                val (ramMb, tier) = ConsoleStore.ramSummary()
                 rightRows.add(
                     SettingRow(
                         title = "Theme",
@@ -507,6 +504,36 @@ internal class ConsoleSettingsOverlay(
                         rebuildRight()
                     }
                 )
+            }
+            Cat.ADVANCED -> {
+                val (ramMb, tier) = ConsoleStore.ramSummary()
+                rightRows.add(SettingRow(
+                    title = "Remove Duplicate ROMs",
+                    subtitle = "Scan & remove duplicate copies (keeps best region, favorites & saves)",
+                    value = "SCAN",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    onRemoveDuplicateRoms()
+                    note("Scanning for duplicate ROMs…")
+                })
+                rightRows.add(SettingRow(
+                    title = "Restore Hidden Games",
+                    subtitle = "Bring back any games hidden from your shelves",
+                    value = "RESTORE",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    onRestoreHiddenGames()
+                    note("Restoring hidden games…")
+                })
+                rightRows.add(SettingRow(
+                    title = "Clear Thumbnail Cache",
+                    subtitle = "Frees up to 12 MB of decoded cover art",
+                    value = "CLEAR",
+                    valueColor = ConsoleTheme.inkSecondary,
+                ) {
+                    onClearArtCache()
+                    note("Art cache cleared")
+                })
                 rightRows.add(
                     SettingRow(
                         title = "Automatic Low-RAM Tier",
@@ -516,10 +543,6 @@ internal class ConsoleSettingsOverlay(
                         interactive = false,
                     )
                 )
-                rightRows.add(SettingRow("Clear Thumbnail Cache", "Frees up to 12 MB of decoded cover art", "CLEAR", ConsoleTheme.inkSecondary) {
-                    onClearArtCache()
-                    note("Art cache cleared")
-                })
             }
             Cat.SYSTEM -> {
                 val isDownloading = updateCode == fyi.slot.konkr.SlotUpdater.DOWNLOADING

@@ -33,7 +33,7 @@ internal class ConsoleArtCache(context: Context) {
         override fun sizeOf(key: String, value: ArtEntry): Int = value.bitmap.allocationByteCount
     }
     private val missing = Collections.synchronizedSet(HashSet<String>())
-    private val inFlight = Collections.synchronizedSet(HashSet<String>())
+    private val inFlight = HashMap<String, MutableList<WeakReference<CoverStageView>>>()
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newFixedThreadPool(2) { r ->
         Thread(r, "ko-slot-art").apply {
@@ -52,14 +52,28 @@ internal class ConsoleArtCache(context: Context) {
         }
         // Instant tinted SVG fallback on ambient stage with zero allocation
         stage.setFallback(ConsoleTheme.platformIcon(platform), fallbackColor)
-        if (uri in missing || !inFlight.add(uri)) return
+        if (uri in missing) return
 
-        val viewRef = WeakReference(stage)
+        val shouldStart = synchronized(inFlight) {
+            val waiters = inFlight[uri]
+            if (waiters != null) {
+                waiters.add(WeakReference(stage))
+                false
+            } else {
+                inFlight[uri] = mutableListOf(WeakReference(stage))
+                true
+            }
+        }
+        if (!shouldStart) return
+
         try {
             executor.execute {
+                var waiters: List<WeakReference<CoverStageView>> = emptyList()
                 try {
-                    val before = viewRef.get()
-                    if (before == null || before.tag != uri) return@execute
+                    val stillWanted = synchronized(inFlight) {
+                        inFlight[uri]?.any { it.get()?.tag == uri } == true
+                    }
+                    if (!stillWanted) return@execute
                     val bitmap = if (isApp) {
                         loadAppIcon(uri.removePrefix("android://"), 160)
                     } else {
@@ -78,18 +92,21 @@ internal class ConsoleArtCache(context: Context) {
                     val (c1, c2) = extractAmbientColors(bitmap)
                     val entry = ArtEntry(bitmap, c1, c2)
                     cache.put(uri, entry)
+                    waiters = synchronized(inFlight) { inFlight.remove(uri).orEmpty() }
                     main.post {
-                        val target = viewRef.get()
-                        if (target != null && target.tag == uri && !entry.bitmap.isRecycled) {
-                            target.setArtwork(entry.bitmap, entry.primaryColor, entry.secondaryColor, isApp)
+                        for (ref in waiters) {
+                            val target = ref.get()
+                            if (target != null && target.tag == uri && !entry.bitmap.isRecycled) {
+                                target.setArtwork(entry.bitmap, entry.primaryColor, entry.secondaryColor, isApp)
+                            }
                         }
                     }
                 } finally {
-                    inFlight.remove(uri)
+                    synchronized(inFlight) { inFlight.remove(uri) }
                 }
             }
         } catch (_: Exception) {
-            inFlight.remove(uri)
+            synchronized(inFlight) { inFlight.remove(uri) }
         }
     }
 
@@ -181,12 +198,12 @@ internal class ConsoleArtCache(context: Context) {
     fun clear() {
         cache.evictAll()
         missing.clear()
-        inFlight.clear()
+        synchronized(inFlight) { inFlight.clear() }
     }
 
     fun shutdown() {
         main.removeCallbacksAndMessages(null)
-        inFlight.clear()
+        synchronized(inFlight) { inFlight.clear() }
         executor.shutdownNow()
         cache.evictAll()
     }

@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.4-modern (APK)](https://img.shields.io/badge/Download-v4.3.4--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/ko-slot-4.3.4-modern-arm64.apk)
+[![Download v4.3.5-modern (APK)](https://img.shields.io/badge/Download-v4.3.5--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
 ---
@@ -22,6 +22,17 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 | <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
 
 ---
+
+### Key Highlights (`v4.3.5-modern`)
+- **Fixed Selected Cover Not Loading on Platform Switch**
+  - Replaced single-target `inFlight` tracking in `ConsoleArtCache` with multi-waiter tracking so Android `GridView.measureScrapChild` can no longer steal the decode callback from the first visible card after switching platforms.
+- **Android-Standard Circular App Icon**
+  - Redesigned adaptive foreground/monochrome vectors into a clean circular medallion and regenerated all 10 `mdpi`–`xxxhdpi` circular `ic_launcher.png` / `ic_launcher_round.png` mipmaps.
+- **Remove Duplicate ROMs (`Settings → Advanced`)**
+  - Smart same-platform duplicate scanner (`DuplicateRomFinder`) that **always protects favorites, recents, and saves**, ranks clean/verified regions & revisions highest, previews `Keep` vs `Remove` + reclaimable MB, and asks for confirmation before deleting.
+  - Added a dedicated **Advanced** tab in Settings housing **Remove Duplicate ROMs**, **Restore Hidden Games**, **Clear Thumbnail Cache**, and **Automatic Low-RAM Tier**.
+- **Full Credits & Libraries Page**
+  - Expanded **Credits & Libraries** to list every contributor, all 19 built-in libretro cores, Android/Kotlin libraries, Rust crates, fonts, and integrations — plus enabled unlimited lines and D-pad scrolling inside `SlotModalDialog`.
 
 ### Key Highlights (`v4.3.4-modern`)
 - **Dynamic Filled Battery Icon & Customizable Status Bar**
@@ -107,7 +118,8 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.3.4-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.4-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/ko-slot-4.3.4-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/SHA256SUMS.txt) | **Full-Cover Ambient Stage cards** (100% uncropped covers over color-matched 2-tone gradients), **proportional filled battery icon** (with charging bolt), and **status bar visibility settings** (Battery mode, Wi-Fi & Bluetooth toggles). |
+| **[`v4.3.5-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.5-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/SHA256SUMS.txt) | **Fixes selected cover load on platform switch**, **Android-standard circular app icon**, **Remove Duplicate ROMs** in new **Settings → Advanced** tab, and **full scrollable Credits & Libraries page**. |
+| [`v4.3.4-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.4-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/ko-slot-4.3.4-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/SHA256SUMS.txt) | **Full-Cover Ambient Stage cards** (100% uncropped covers over color-matched 2-tone gradients), **proportional filled battery icon** (with charging bolt), and **status bar visibility settings** (Battery mode, Wi-Fi & Bluetooth toggles). |
 | [`v4.3.3-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.3-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/ko-slot-4.3.3-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/SHA256SUMS.txt) | **Removes the remaining Classic cartridge power-on flash** on SNES and all cores — instant flat-black-to-game transition. |
 | [`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
 | [`v4.3.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |

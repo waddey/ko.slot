@@ -4,32 +4,32 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome card outline -->
+    <!-- Circular themed outline -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="2.8"
-        android:pathData="M31,26 L77,26 A8,8 0 0,1 85,34 L85,74 A8,8 0 0,1 77,82 L31,82 A8,8 0 0,1 23,74 L23,34 A8,8 0 0,1 31,26 Z" />
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
     <!-- Geometric 'k' -->
     <path
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5.2"
+        android:strokeWidth="4.9"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M36,40 L36,61 M47,46 L37,54 L48,61" />
+        android:pathData="M37,39 L37,59 M47.5,45 L38,52.5 L48.5,59" />
     <!-- Geometric 'o' -->
     <path
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.9"
+        android:strokeWidth="4.6"
         android:fillColor="#00000000"
-        android:pathData="M61,45.5 A7.5,7.5 0 1,1 60.99,45.5 Z" />
+        android:pathData="M60.5,44.5 A7,7 0 1,1 60.49,44.5 Z" />
     <!-- Dot '.' -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M74.5,58.2 A3.1,3.1 0 1,1 74.49,58.2 Z" />
+        android:pathData="M72.8,56.5 A2.9,2.9 0 1,1 72.79,56.5 Z" />
     <!-- Slot bar -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M35,69.5 L73,69.5 A2,2 0 0,1 73,73.5 L35,73.5 A2,2 0 0,1 35,69.5 Z" />
+        android:pathData="M37,66.5 L71,66.5 A2,2 0 0,1 71,70.5 L37,70.5 A2,2 0 0,1 37,66.5 Z" />
 </vector>

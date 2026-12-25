@@ -107,6 +107,7 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                 }
             }
         },
+        onRemoveDuplicateRoms = { removeDuplicateRomsFromConsoleUi() },
         onThemeChangedExternal = {
             rootFrame?.setBackgroundColor(ConsoleTheme.bg)
         },
@@ -128,16 +129,40 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
             runCatching {
                 val dialog = SlotModalDialog(
                     this,
-                    "CREDITS & OPEN SOURCE",
-                    "ko.slot — Modern Kotlin Edition\n\n" +
-                        "• Baggio94 — slot-for-android (Android port, RetroAchievements, save sync & tooling)\n" +
+                    "CREDITS & LIBRARIES",
+                    "ko.slot — Modern Kotlin Console (GPL-3.0-or-later)\n" +
+                        "Scroll with D-Pad Up / Down\n\n" +
+                        "CORE PROJECT & CONTRIBUTORS\n" +
+                        "• Baggio94 — slot-for-android (Android port, RA, save sync & tooling)\n" +
                         "• Brandon Kowalski — Original slot. playshell\n" +
                         "• Markus (MarkusMaribu) — Original artwork\n" +
-                        "• Libretro Team & Core Authors — mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, " +
-                        "Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, " +
-                        "FinalBurn Neo, Geolith, PokeMini & Fake-08\n" +
-                        "• RetroAchievements & rcheevos — Achievements integration\n" +
-                        "• Kotlin & Android Open Source Project",
+                        "• waddey — ko.slot pure-Kotlin frontend, themes, key mapper & low-RAM fork\n\n" +
+                        "BUILT-IN LIBRETRO CORES\n" +
+                        "• Libretro Team / RetroArch — libretro API\n" +
+                        "• mGBA, gpSP, Gambatte, PokeDaisy (GBA / GB / GBC)\n" +
+                        "• FCEUmm, Nestopia (NES)\n" +
+                        "• Snes9x, bsnes (SNES)\n" +
+                        "• Genesis Plus GX, PicoDrive, Gearsystem (MD / SMS / GG)\n" +
+                        "• Beetle PCE / PCE Fast, Beetle NGP, RACE (PCE / NGP)\n" +
+                        "• Beetle WonderSwan, Handy, Beetle Lynx (WS / Lynx)\n" +
+                        "• FinalBurn Neo, Geolith, PokeMini, Fake-08\n\n" +
+                        "ANDROID & KOTLIN LIBRARIES\n" +
+                        "• Kotlin Standard Library & Android Open Source Project (AOSP)\n" +
+                        "• AndroidX Core (androidx.core)\n" +
+                        "• zstd-jni — Zstandard decoder (Meta / Luben Karavelov)\n" +
+                        "• JUnit 4 & org.json (JVM testing)\n\n" +
+                        "RUST & NATIVE CRATES\n" +
+                        "• jni, libc, libloading, gl\n" +
+                        "• serde, serde_json, toml\n" +
+                        "• ring, rustls, ureq, webpki-roots\n" +
+                        "• flate2, lz4_flex, png\n" +
+                        "• resvg, usvg, tiny-skia, fontdue, rustybuzz\n" +
+                        "• unicode-normalization, tempfile\n\n" +
+                        "FONTS, ICONS & INTEGRATIONS\n" +
+                        "• SIL Open Font License (OFL) label fonts & system sans-serif / monospace\n" +
+                        "• Custom geometric SVG vector icons & controller glyphs\n" +
+                        "• RetroAchievements & rcheevos\n" +
+                        "• ScreenScraper & RomM integrations",
                 )
                 dialog.addButton("Close") { dialog.dismiss() }
                 dialog.show()
@@ -166,6 +191,104 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                     }
                 }
             }
+        }
+    }
+}
+
+private fun MainActivity.removeDuplicateRomsFromConsoleUi() {
+    val shell = consoleShell ?: return
+    val roms = shell.currentRoms()
+    if (roms.isEmpty()) {
+        SlotToast.makeText(this, "No ROMs loaded to scan.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    scanner.execute {
+        val favorites = ConsoleStore.loadFavorites(filesDir)
+        val recents = ConsoleStore.loadRecents(filesDir)
+        val report = DuplicateRomFinder.findDuplicates(roms, favorites, recents)
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (report.totalDuplicates == 0) {
+                SlotToast.makeText(this, "No duplicate ROMs found.", Toast.LENGTH_SHORT).show()
+                return@runOnUiThread
+            }
+            val saved = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+                .getString(MainActivity.ROM_ROOT, null)
+            val rootUri = saved?.let(Uri::parse)
+            val canWrite = rootUri != null && contentResolver.persistedUriPermissions.any {
+                it.uri == rootUri && it.isWritePermission
+            }
+            if (!canWrite) {
+                SlotToast.makeText(
+                    this,
+                    "Found ${report.totalDuplicates} duplicates, but ROM folder is read-only. Re-select it with write access.",
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@runOnUiThread
+            }
+            val mb = String.format(Locale.US, "%.1f", report.reclaimableBytes / (1024.0 * 1024.0))
+            val preview = report.groups.take(6).joinToString("\n") { g ->
+                val remNames = g.remove.joinToString(", ") { it.filename.ifBlank { it.title } }
+                "• [${g.platform}] Keep: ${g.keep.filename}\n  Remove: $remNames"
+            }
+            val more = if (report.groups.size > 6) "\n…and ${report.groups.size - 6} more groups." else ""
+            val msg = "Found ${report.totalDuplicates} duplicate ROM(s) across ${report.groups.size} game(s) (~$mb MB).\n" +
+                "Favorites, recents, and saves are ALWAYS kept.\n\n" +
+                preview + more
+            val dialog = SlotModalDialog(this, "REMOVE DUPLICATE ROMS", msg)
+            dialog.addButton("Cancel") { dialog.dismiss() }
+            dialog.addButton("Remove ${report.totalDuplicates} Duplicates") {
+                dialog.dismiss()
+                deleteDuplicateRomsConfirmed(report)
+            }
+            dialog.show()
+        }
+    }
+}
+
+private fun MainActivity.deleteDuplicateRomsConfirmed(report: DuplicateRomFinder.DuplicateReport) {
+    SlotToast.makeText(this, "Removing ${report.totalDuplicates} duplicate ROMs…", Toast.LENGTH_SHORT).show()
+    scanner.execute {
+        val removedUris = HashSet<String>()
+        var failed = 0
+        for (group in report.groups) {
+            for (dup in group.remove) {
+                val ok = try {
+                    android.provider.DocumentsContract.deleteDocument(contentResolver, Uri.parse(dup.uri))
+                } catch (e: Exception) {
+                    SlotLog.w(MainActivity.TAG, "Failed to delete duplicate ${dup.filename}", e)
+                    false
+                }
+                if (ok) removedUris.add(dup.uri) else failed++
+            }
+        }
+        if (removedUris.isNotEmpty()) {
+            val saved = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+                .getString(MainActivity.ROM_ROOT, null)?.let(Uri::parse)
+            if (saved != null) {
+                runCatching {
+                    val games = cachedLibraryGames(saved)?.let { org.json.JSONArray(it) }
+                    if (games != null) {
+                        val kept = org.json.JSONArray()
+                        for (i in 0 until games.length()) {
+                            val obj = games.optJSONObject(i) ?: continue
+                            if (obj.optString("uri") !in removedUris) kept.put(obj)
+                        }
+                        storeCachedLibrary(saved, kept.toString())
+                    }
+                }
+            }
+        }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            consoleShell?.let { shell ->
+                val remaining = shell.currentRoms().filterNot { it.uri in removedUris }
+                shell.setGames(remaining)
+            }
+            val note = if (failed == 0) "Removed ${removedUris.size} duplicate ROM(s)."
+            else "Removed ${removedUris.size}, failed $failed."
+            SlotToast.makeText(this, note, Toast.LENGTH_LONG).show()
+            if (removedUris.isNotEmpty()) refreshLibrary()
         }
     }
 }

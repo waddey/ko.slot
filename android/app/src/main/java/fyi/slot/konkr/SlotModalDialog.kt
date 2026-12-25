@@ -166,6 +166,12 @@ internal class SlotModalDialog(
     private fun moveFocus(delta: Int) {
         val items = focusTargets()
         if (items.isEmpty()) return
+        if (items.size <= 1) {
+            // Single-button info dialogs (e.g., Credits): D-pad scrolls the content smoothly.
+            scroll.smoothScrollBy(0, delta * dp(110))
+            items.firstOrNull()?.requestFocus()
+            return
+        }
         val prev = dialog.currentFocus
         val active = items.indexOf(prev)
         val next = if (active < 0) 0
@@ -247,7 +253,7 @@ internal class SlotModalDialog(
             val text = SlotUi.label(activity, message, 13.5f, ConsoleTheme.inkSecondary,
                 upper = false).apply {
                 setPadding(0, 0, 0, dp(12))
-                maxLines = if (isRaLogin) 2 else 5
+                maxLines = if (isRaLogin) 2 else Int.MAX_VALUE
             }
             messageText = text
             body.addView(text)
