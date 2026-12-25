@@ -61,7 +61,7 @@ internal class SlotModalDialog(
             if (closing) return activity.dispatchKeyEvent(event)
             // Controller keys as the shelf reads them (Settings > Controls),
             // so a swapped A / B works here too (issue #123).
-            val keyCode = SlotKeys.menuCode(event)
+            val keyCode = SlotKeys.menuCode(event, activity)
             if (keyCode == SlotKeys.NONE) return true
             when (keyCode) {
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {

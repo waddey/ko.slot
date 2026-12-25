@@ -49,7 +49,7 @@ internal class RaPanelDialog(
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (closing) return activity.dispatchKeyEvent(event)
             // Controller keys as the shelf reads them (issue #123).
-            val keyCode = SlotKeys.menuCode(event)
+            val keyCode = SlotKeys.menuCode(event, activity)
             if (keyCode == SlotKeys.NONE) return true
             if (keyCode == KeyEvent.KEYCODE_BUTTON_B) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) dismiss()

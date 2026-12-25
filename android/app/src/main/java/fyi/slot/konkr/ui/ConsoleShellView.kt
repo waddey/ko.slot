@@ -33,9 +33,11 @@ import fyi.slot.konkr.input.ConsoleAction
 import fyi.slot.konkr.input.ConsoleKeyEngine
 import fyi.slot.konkr.input.KeyMapperOverlay
 import fyi.slot.konkr.ui.ConsoleTheme.dp
+import fyi.slot.konkr.ui.ConsoleTheme.sdp
 import fyi.slot.konkr.ui.ConsoleTheme.styleBody
 import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
 import fyi.slot.konkr.ui.ConsoleTheme.styleTitle
+import fyi.slot.konkr.ui.ConsoleTheme.ButtonRole
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,6 +64,7 @@ internal class ConsoleShellView(
     private val onCheckUpdates: () -> Unit,
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
+    private val onShowCredits: () -> Unit = {},
 ) : FrameLayout(context) {
 
     data class DisplayItem(
@@ -86,7 +89,7 @@ internal class ConsoleShellView(
     private var selectedPos = 0
     private var searchQuery = ""
     private var searchVisible = false
-    private val cols: Int
+    private var cols: Int = 5
 
     // Views
     private val countPill = TextView(context)
@@ -100,6 +103,7 @@ internal class ConsoleShellView(
     private val stripRow = LinearLayout(context)
     private val searchBar = LinearLayout(context)
     private val searchInput = EditText(context)
+    private val legend = LinearLayout(context)
     private val grid: GridView
     private val emptyBox = LinearLayout(context)
     private val emptyTitle = TextView(context)
@@ -117,19 +121,28 @@ internal class ConsoleShellView(
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BATTERY_CHANGED) updateBattery(intent)
-            updateClockAndWifi()
+            runCatching {
+                if (intent.action == Intent.ACTION_BATTERY_CHANGED) updateBattery(intent)
+                updateClockAndWifi()
+            }
+        }
+    }
+
+    private fun computeCols(): Int {
+        val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
+        val eff = widthDp / ConsoleTheme.uiScale
+        return when {
+            eff >= 900f -> 5
+            eff >= 620f -> 4
+            eff >= 420f -> 3
+            else -> 2
         }
     }
 
     init {
+        ConsoleTheme.syncScale(context)
         setBackgroundColor(ConsoleTheme.bg)
-        val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
-        cols = when {
-            widthDp >= 900f -> 5
-            widthDp >= 580f -> 4
-            else -> 3
-        }
+        cols = computeCols()
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -144,7 +157,7 @@ internal class ConsoleShellView(
         }
         topBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_slot_mark, 22, ConsoleTheme.accent))
         sectionTitle.apply {
-            text = "slot. Lite"
+            text = "ko.slot"
             styleTitle(18f)
             setPadding(dp(context, 9), 0, dp(context, 8), 0)
         }
@@ -313,34 +326,72 @@ internal class ConsoleShellView(
 
         root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(context, 4) })
 
-        // --- Bottom SVG Legend Bar ---
-        val legend = LinearLayout(context).apply {
+        // --- Bottom Dynamic SVG Legend Bar ---
+        legend.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(context, 2), dp(context, 4), dp(context, 2), 0)
         }
-        fun addHint(icon: Int, label: String) {
-            legend.addView(ConsoleTheme.iconView(context, icon, 17, ConsoleTheme.inkSecondary))
+        rebuildLegend()
+        root.addView(legend, LinearLayout.LayoutParams(-1, sdp(context, 30)))
+
+        rebuildSections()
+        applyFilter()
+        updateClockAndWifi()
+    }
+
+    fun rebuildLegend() {
+        legend.removeAllViews()
+        val iconPx = sdp(context, 17)
+        fun addHint(role: ButtonRole, label: String) {
+            val iv = ImageView(context).apply {
+                setImageResource(ConsoleTheme.buttonIcon(context, role))
+                imageTintList = android.content.res.ColorStateList.valueOf(ConsoleTheme.inkSecondary)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            legend.addView(iv, LinearLayout.LayoutParams(iconPx, iconPx))
             legend.addView(TextView(context).apply {
                 text = label
                 styleLabel(10.5f, ConsoleTheme.inkSecondary)
                 setPadding(dp(context, 5), 0, dp(context, 14), 0)
             })
         }
-        addHint(R.drawable.ic_btn_a, "Play")
-        addHint(R.drawable.ic_btn_x, "Options")
-        addHint(R.drawable.ic_btn_y, "Favorite")
-        addHint(R.drawable.ic_btn_l1, "Platform")
-        addHint(R.drawable.ic_btn_l2, "Search")
-        addHint(R.drawable.ic_btn_r2, "A–Z")
+        addHint(ButtonRole.CONFIRM, "Play")
+        addHint(ButtonRole.OPTIONS, "Options")
+        addHint(ButtonRole.FAVORITE, "Favorite")
+        addHint(ButtonRole.L1, "Platform")
+        addHint(ButtonRole.L2, "Search")
+        addHint(ButtonRole.R2, "A–Z")
         legend.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        addHint(R.drawable.ic_btn_start, "Menu")
-        root.addView(legend, LinearLayout.LayoutParams(-1, dp(context, 28)))
-
-        rebuildSections()
-        applyFilter()
-        updateClockAndWifi()
+        addHint(ButtonRole.START, "Menu")
     }
+
+    fun onControllersChanged() {
+        post {
+            rebuildLegend()
+            settingsOverlay?.refreshControllers()
+            keyMapperOverlay?.refreshControllers()
+        }
+    }
+
+    fun applyDisplayScale() {
+        ConsoleTheme.syncScale(context)
+        cols = computeCols()
+        grid.numColumns = cols
+        sectionTitle.styleTitle(18f)
+        countPill.styleLabel(10.5f, ConsoleTheme.inkSecondary, tabular = true)
+        scanBadge.styleLabel(10.5f, ConsoleTheme.accent, tabular = true)
+        battText.styleLabel(11f, ConsoleTheme.inkSecondary, tabular = true)
+        clockText.styleLabel(12f, ConsoleTheme.ink, tabular = true)
+        (legend.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 30)
+        rebuildStrip()
+        rebuildLegend()
+        adapter.notifyDataSetChanged()
+        ensureSelectedVisible()
+        requestLayout()
+    }
+
+    fun openSearchFromExternal() = toggleSearch(true)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -492,7 +543,7 @@ internal class ConsoleShellView(
 
     private fun applyFilter() {
         val sec = sections.getOrNull(activeSection) ?: ConsoleTheme.SECTION_ALL
-        sectionTitle.text = if (sec == ConsoleTheme.SECTION_ALL) "slot. Lite" else ConsoleTheme.platformDisplayName(sec)
+        sectionTitle.text = if (sec == ConsoleTheme.SECTION_ALL) "ko.slot" else ConsoleTheme.platformDisplayName(sec)
         val base: List<DisplayItem> = when (sec) {
             ConsoleTheme.SECTION_APPS -> androidApps
             ConsoleTheme.SECTION_RECENTS -> {
@@ -680,6 +731,7 @@ internal class ConsoleShellView(
         if (settingsOverlay != null) return
         val overlay = ConsoleSettingsOverlay(
             context = context,
+            keyEngine = keyEngine,
             hiddenSystems = hiddenSystems,
             versionName = versionName,
             onPickRomFolder = onPickRomFolder,
@@ -693,13 +745,17 @@ internal class ConsoleShellView(
                 applyFilter()
             },
             onOpenKeyMapper = { openKeyMapper() },
+            onDisplayScaleChanged = { applyDisplayScale() },
+            onUiPrefsChanged = { rebuildLegend() },
             onClearArtCache = { clearArtCache() },
             onCheckUpdates = onCheckUpdates,
             onInstallUpdate = onInstallUpdate,
             onOpenRa = onOpenRa,
+            onShowCredits = onShowCredits,
             onClose = {
                 settingsOverlay?.let { removeView(it) }
                 settingsOverlay = null
+                rebuildLegend()
             },
         )
         overlay.setUpdateStatus(updateStatusCode, updateStatusText)
@@ -823,7 +879,7 @@ internal class ConsoleShellView(
         val target = selectedPos
         if (shownItems.isEmpty() || target < 0 || target >= shownItems.size) return
         grid.post {
-            if (shownItems.isEmpty() || grid.height <= 0) return@post
+            if (!isAttachedToWindow || shownItems.isEmpty() || grid.height <= 0) return@post
             val first = grid.firstVisiblePosition
             val last = grid.lastVisiblePosition
             val padTop = grid.paddingTop + dp(context, 10)
@@ -902,7 +958,11 @@ internal class ConsoleShellView(
                 holder = card.tag as CardHolder
             }
 
-            val item = shownItems[position]
+            val item = shownItems.getOrNull(position) ?: return card
+            val thumb = (card.getChildAt(0) as? FrameLayout)
+            (thumb?.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 110)
+            holder.title.styleBody(12.5f, ConsoleTheme.ink, bold = true)
+            holder.tag.styleLabel(10f, ConsoleTheme.inkMuted)
             val focused = position == selectedPos && !hasModalOpen()
             card.background = ConsoleTheme.cardBg(context, focused, 12f)
             card.animate().cancel()

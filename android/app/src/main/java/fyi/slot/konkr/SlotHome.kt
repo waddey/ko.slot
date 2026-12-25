@@ -97,15 +97,11 @@ internal object SlotHome {
         // ordinary one goes with slot.'s process, and Android starts Home,
         // slot. alone, in its home task. Not over a game (its progress) nor
         // an Android game it started: brought back as before.
-        if (asHome && homeTask && isDefault(activity) &&
-            AndroidGames.playing == null && !live.nativeIsPlaying()) {
-            SlotLog.i(TAG, "Home: slot. moves from its ordinary task into the home task (restart)")
-            live.finishAndRemoveTask()
-            activity.finish()
-            @Suppress("DEPRECATION")
-            activity.overridePendingTransition(0, 0)
-            android.os.Process.killProcess(android.os.Process.myPid())
-            return true
+        // Bring the live ko.slot instance cleanly to the front without killing the process
+        // (killing the Home process on Android 14 triggers "No recent items" launcher backoff).
+        if (asHome && homeTask && isDefault(activity)) {
+            SlotLog.i(TAG, "Home: bringing running ko.slot instance to front")
+            return forward(activity, carried(activity, ordinary(activity).putExtra(EXTRA_HOME, true)), "to the running one")
         }
         // Otherwise Home brings it back, as before 3.5.0.
         val back = if (AndroidGames.playing != null) AndroidGames.backToSlot(activity) else ordinary(activity)

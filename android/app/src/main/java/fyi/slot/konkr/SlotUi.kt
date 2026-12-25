@@ -121,7 +121,7 @@ internal object SlotUi {
                 "SAVES ALREADY IN THIS FOLDER", "STATES ALREADY IN THIS FOLDER" ->
                     "LIBRARY › SAVES & STATES"
                 "SLEEP WHEN CLOSED" -> "SETTINGS › HANDHELD"
-                else -> "SLOT. LITE"
+                else -> "KO.SLOT"
             }
             addView(TextView(context).apply {
                 text = path
@@ -241,10 +241,10 @@ internal object SlotUi {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             val iconRes = when (key.uppercase(Locale.ROOT)) {
-                "A" -> R.drawable.ic_btn_a
-                "B" -> R.drawable.ic_btn_b
-                "X" -> R.drawable.ic_btn_x
-                "Y" -> R.drawable.ic_btn_y
+                "A" -> ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.CONFIRM)
+                "B" -> ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.BACK)
+                "X" -> ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.OPTIONS)
+                "Y" -> ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.FAVORITE)
                 "L1" -> R.drawable.ic_btn_l1
                 "R1" -> R.drawable.ic_btn_r1
                 "L2" -> R.drawable.ic_btn_l2

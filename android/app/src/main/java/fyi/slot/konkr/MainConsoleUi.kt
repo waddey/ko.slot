@@ -22,13 +22,20 @@ import fyi.slot.konkr.ui.ConsoleTheme.dp
 import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
 import fyi.slot.konkr.ui.ConsoleTheme.styleTitle
 import fyi.slot.konkr.ui.InGameMenuOverlay
+import fyi.slot.konkr.ui.SpaceKeyAction
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /* Zero-GL Minimal Flat Dark Kotlin console UI lifecycle, lazy GL core launcher, and key routing. */
 
+private val organizerWorker = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "ko-slot-organizer").apply { isDaemon = true }
+}
+
 internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
+    ConsoleTheme.syncScale(this)
     val shell = ConsoleShellView(
         context = this,
         keyEngine = keyEngine,
@@ -53,16 +60,16 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
             }
         },
         onHideGame = { uri ->
-            Thread({
+            organizerWorker.execute {
                 val cmd = JSONObject().put("action", "hide_game").put("key", GameKeys.name(uri)).put("enabled", true)
                 runCatching { nativeOrganizerRequest(cmd.toString()) }
-            }, "slot-hide-game").start()
+            }
         },
         onTogglePlatform = { platformKey, hideNow ->
-            Thread({
+            organizerWorker.execute {
                 val cmd = JSONObject().put("action", "hide_system").put("key", platformKey).put("enabled", hideNow)
                 runCatching { nativeOrganizerRequest(cmd.toString()) }
-            }, "slot-hide-platform").start()
+            }
         },
         onPickRomFolder = { openRomFolderPicker() },
         onPickBiosFolder = { openBiosFolderPicker() },
@@ -72,6 +79,25 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
         onCheckUpdates = { slotUpdater.check(true) },
         onInstallUpdate = { installUpdate() },
         onOpenRa = { openRetroAchievementsAccount() },
+        onShowCredits = {
+            runCatching {
+                val dialog = SlotModalDialog(
+                    this,
+                    "CREDITS & OPEN SOURCE",
+                    "ko.slot — Modern Kotlin Edition\n\n" +
+                        "• Baggio94 — slot-for-android (Android port, RetroAchievements, save sync & tooling)\n" +
+                        "• Brandon Kowalski — Original slot. playshell\n" +
+                        "• Markus (MarkusMaribu) — Original artwork\n" +
+                        "• Libretro Team & Core Authors — mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, " +
+                        "Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, " +
+                        "FinalBurn Neo, Geolith, PokeMini & Fake-08\n" +
+                        "• RetroAchievements & rcheevos — Achievements integration\n" +
+                        "• Kotlin & Android Open Source Project",
+                )
+                dialog.addButton("Close") { dialog.dismiss() }
+                dialog.show()
+            }
+        },
     )
     consoleShell = shell
     frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
@@ -81,19 +107,26 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
     loadHiddenSystemsIntoConsoleUi(shell)
     shell.loadAndroidAppsAsync()
 
-    // Immediately populate cached ROMs with zero GL overhead
+    // Populate cached ROMs off the UI thread so startup and setup transitions stay instant.
     val saved = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString(MainActivity.ROM_ROOT, null)
     if (saved != null) {
-        val uri = Uri.parse(saved)
-        val cached = cachedLibraryGames(uri)
-        if (cached != null) {
-            runCatching { shell.setGames(RomLibrary.indexEntries(cached)) }
+        scanner.execute {
+            runCatching {
+                val uri = Uri.parse(saved)
+                val cached = cachedLibraryGames(uri) ?: return@runCatching
+                val entries = RomLibrary.indexEntries(cached)
+                runOnUiThread {
+                    if (!isDestroyed && consoleShell === shell) {
+                        shell.setGames(entries)
+                    }
+                }
+            }
         }
     }
 }
 
 private fun MainActivity.loadHiddenSystemsIntoConsoleUi(shell: ConsoleShellView) {
-    Thread({
+    organizerWorker.execute {
         val hidden = LinkedHashSet<String>()
         runCatching {
             val raw = nativeOrganizerRequest("""{"action":"read"}""") ?: return@runCatching
@@ -109,7 +142,7 @@ private fun MainActivity.loadHiddenSystemsIntoConsoleUi(shell: ConsoleShellView)
                 shell.setHiddenSystems(hidden)
             }
         }
-    }, "slot-ui-org-read").start()
+    }
 }
 
 internal fun MainActivity.ensureGlSurface() {
@@ -302,19 +335,57 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
     // 1. Live Key Detector / Mapper captures EVERY physical keyCode and scanCode (including raw 753/754)
     if (keyEngine.captureKeyEvent(event)) return true
 
-    // Normalize Ayaneo Space extra key (753/754) to SELECT everywhere outside key capture/testing
-    val isSpaceAsSelect = LowRamPrefs.isAyaneoExtraKey(keyCode, event)
-    val effectiveCode = if (isSpaceAsSelect) KeyEvent.KEYCODE_BUTTON_SELECT else keyCode
-    val trigger = KeyTrigger.fromKeyEvent(effectiveCode, if (isSpaceAsSelect) 0 else event.scanCode)
+    // 2. Swallow duplicate Android stick-to-DPAD fallback events right after raw axis D-pad edges
+    if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0 &&
+        keyCode in MainActivity.DPAD_KEYS && keyEngine.isRecentAxisDpad()
+    ) {
+        return true
+    }
 
-    // 2. Active in-game overlays
+    // 3. Configurable Ayaneo Space / learned extra key
+    val isSpaceKey = keyEngine.isSpaceOrExtraKey(this, keyCode, event)
+    val spaceAction = if (isSpaceKey) ConsoleStore.spaceKeyAction(this) else SpaceKeyAction.SELECT
+    if (isSpaceKey && spaceAction == SpaceKeyAction.DISABLED) return true
+    if (isSpaceKey && spaceAction != SpaceKeyAction.SELECT) {
+        if (pressed && event.repeatCount == 0) {
+            when (spaceAction) {
+                SpaceKeyAction.PAUSE_MENU -> {
+                    if (glGameSessionActive) showInGameMenu() else consoleShell?.openSettings()
+                }
+                SpaceKeyAction.SETTINGS -> {
+                    if (glGameSessionActive) showInGameMenu() else consoleShell?.openSettings()
+                }
+                SpaceKeyAction.SEARCH -> {
+                    if (glGameSessionActive) showInGameMenu() else consoleShell?.openSearchFromExternal()
+                }
+                SpaceKeyAction.EXIT_GAME -> {
+                    if (glGameSessionActive) nativeExitGame()
+                }
+                else -> {}
+            }
+        }
+        return true
+    }
+
+    val effectiveCode = if (isSpaceKey) KeyEvent.KEYCODE_BUTTON_SELECT else keyCode
+    val trigger = KeyTrigger.fromKeyEvent(effectiveCode, if (isSpaceKey) 0 else event.scanCode)
+
+    // 4. Active in-game overlays
     inGameMenu?.let { menu ->
-        if (pressed && event.repeatCount == 0) menu.handleKey(effectiveCode)
+        if (pressed && event.repeatCount == 0) {
+            val swap = ConsoleStore.isSwapAb(this)
+            val menuCode = if (swap) when (effectiveCode) {
+                KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+                KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+                else -> effectiveCode
+            } else effectiveCode
+            menu.handleKey(menuCode)
+        }
         return true
     }
     if (inGameKeyMapper != null) return true
 
-    // 3. Browsing the zero-GL Kotlin home screen
+    // 5. Browsing the zero-GL Kotlin home screen
     val shell = consoleShell
     if (!glGameSessionActive && shell != null) {
         if (shell.isSearchFocused()) {
@@ -341,14 +412,15 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
         return shell.handleKeyCode(effectiveCode)
     }
 
-    // 4. Actively playing a retro game: SELECT/Space combos, hotkeys, and per-platform remaps
+    // 6. Actively playing a retro game: SELECT/Space combos, hotkeys, and per-platform remaps
     if (glGameSessionActive) {
         if (effectiveCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
             modernSelectHeld = pressed
-            if (isSpaceAsSelect) {
+            if (isSpaceKey) {
+                // Send directly as Player 1 SELECT (never dropped due to separate keypad deviceId!)
                 EmulationDiagnostics.input(keyCode, pressed, event, KeyEvent.KEYCODE_BUTTON_SELECT)
                 wakeCarouselRender()
-                sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, pressed, false)
+                nativeKey(KeyEvent.KEYCODE_BUTTON_SELECT, pressed)
                 return true
             }
             return false
@@ -377,7 +449,7 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
             }
         }
         val mapped = keyEngine.remapForPlatform(activeGamePlatform, trigger, effectiveCode)
-        if ((mapped != keyCode) && readsKey(mapped)) {
+        if (mapped != keyCode && readsKey(mapped)) {
             EmulationDiagnostics.input(keyCode, pressed, event, mapped)
             wakeCarouselRender()
             sendKey(event, mapped, pressed, fromStick(event))

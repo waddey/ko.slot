@@ -16,7 +16,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import fyi.slot.konkr.R
 import fyi.slot.konkr.Systems
+import fyi.slot.konkr.ui.ConsoleStore
 import fyi.slot.konkr.ui.ConsoleTheme
+import fyi.slot.konkr.ui.ControllerProfile
 import fyi.slot.konkr.ui.ConsoleTheme.dp
 import fyi.slot.konkr.ui.ConsoleTheme.styleBody
 import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
@@ -174,10 +176,10 @@ internal class KeyMapperOverlay(
         super.onDetachedFromWindow()
     }
 
-    private fun refreshControllers() {
+    internal fun refreshControllers() {
         val pads = ConsoleKeyEngine.connectedControllers()
         controllerLine.text = if (pads.isEmpty()) "No controller detected"
-        else "Detected: " + pads.joinToString("  •  ") { "${it.name} (${it.vidPid})" }
+        else "Detected: " + pads.joinToString("  •  ") { "[${it.detectedProfile.shortLabel}] ${it.name} (${it.vidPid})" }
     }
 
     private fun switchTab(tab: Tab) {
@@ -220,13 +222,19 @@ internal class KeyMapperOverlay(
 
     // --- TAB 1: SAFE BUTTON TESTER ---
     private fun renderTestTab() {
-        footerText.text = "Safe tester: buttons only light up here. Hold B or START (0.8s) to return."
+        val backLbl = ConsoleTheme.backGlyphName(context)
+        footerText.text = "Safe tester: buttons only light up here. Hold $backLbl or START (0.8s) to return."
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
             setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14))
         }
-        val labels = listOf(
+        val isPs = ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION
+        val labels = if (isPs) listOf(
+            listOf("D-UP", "D-DOWN", "D-LEFT", "D-RIGHT", "✕", "○"),
+            listOf("□", "△", "L1", "R1", "L2", "R2"),
+            listOf("SELECT", "START", "L3", "R3", "MODE", "EXTRA"),
+        ) else listOf(
             listOf("D-UP", "D-DOWN", "D-LEFT", "D-RIGHT", "A", "B"),
             listOf("X", "Y", "L1", "R1", "L2", "R2"),
             listOf("SELECT", "START", "L3", "R3", "MODE", "EXTRA"),
@@ -264,20 +272,32 @@ internal class KeyMapperOverlay(
 
     private fun testTileKey(cap: CapturedInput): String? {
         if (cap.keyCode in setOf(753, 754) || cap.scanCode in setOf(753, 754)) return "EXTRA"
+        val isPs = ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION
         val lbl = cap.trigger.label()
+        if (isPs) {
+            when (lbl) {
+                "A" -> return "○"
+                "B" -> return "✕"
+                "X" -> return "△"
+                "Y" -> return "□"
+            }
+        }
         return when {
             lbl in testTiles -> lbl
             lbl.startsWith("HAT-") -> lbl.replace("HAT-", "D-")
             lbl.startsWith("LS-") -> lbl.replace("LS-", "D-")
             lbl == "L2-TRIG" || lbl == "BRAKE" -> "L2"
             lbl == "R2-TRIG" || lbl == "GAS" -> "R2"
-            else -> null
+            else -> "EXTRA"
         }
     }
 
     // --- TAB 2: CONSOLE BUTTONS & PRESETS ---
     private fun renderConsoleTab() {
-        footerText.text = "A: Rebind / Preset  ·  X: Reset  ·  L1/R1: Console  ·  L2/R2: Tab  ·  B: Close"
+        val cLbl = ConsoleTheme.confirmGlyphName(context)
+        val bLbl = ConsoleTheme.backGlyphName(context)
+        val xLbl = ConsoleTheme.optionsGlyphName(context)
+        footerText.text = "$cLbl: Rebind / Preset  ·  $xLbl: Reset  ·  L1/R1: Console  ·  L2/R2: Tab  ·  $bLbl: Close"
         val scope = currentScope()
         val scroll = ScrollView(context).apply {
             isFocusable = false
@@ -356,7 +376,7 @@ internal class KeyMapperOverlay(
             keyEngine.applyNintendoPreset(scope)
             renderActiveTab()
         }
-        addPresetCard("Xbox Layout", "Swap A↔B and X↔Y", isXbox, 0) {
+        addPresetCard("Xbox / PS Layout", "Swap A↔B and X↔Y (Cross/A = Bottom)", isXbox, 0) {
             keyEngine.applyXboxSwapPreset(scope)
             renderActiveTab()
         }
@@ -415,7 +435,10 @@ internal class KeyMapperOverlay(
 
     // --- TAB 3: ESSENTIAL SHORTCUTS ---
     private fun renderShortcutsTab() {
-        footerText.text = "A: Rebind  ·  X: Clear  ·  L1/R1 or L2/R2: Tab  ·  B: Close"
+        val cLbl = ConsoleTheme.confirmGlyphName(context)
+        val bLbl = ConsoleTheme.backGlyphName(context)
+        val xLbl = ConsoleTheme.optionsGlyphName(context)
+        footerText.text = "$cLbl: Rebind  ·  $xLbl: Clear  ·  L1/R1 or L2/R2: Tab  ·  $bLbl: Close"
         val scroll = ScrollView(context).apply {
             isFocusable = false
             isFocusableInTouchMode = false
@@ -617,7 +640,10 @@ internal class KeyMapperOverlay(
                 }
             }
             if (cap.pressed) {
-                testReadout.text = "Pressed: ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}  •  ${cap.deviceName}"
+                val vidPid = android.view.InputDevice.getDevice(cap.deviceId)
+                    ?.let { "  •  %04x:%04x".format(it.vendorId, it.productId) }
+                    .orEmpty()
+                testReadout.text = "Pressed: ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}  •  ${cap.deviceName}$vidPid"
                 if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START || cap.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
                     testExitKeyHeldAt = System.currentTimeMillis()
                     main.removeCallbacks(testExitRun)
@@ -632,7 +658,15 @@ internal class KeyMapperOverlay(
 
         // 3. Normal navigation on Console Buttons / Shortcuts tabs
         if (!cap.pressed) return
-        when (cap.trigger) {
+        val swap = ConsoleStore.isSwapAb(context)
+        val normalized = if (swap && cap.trigger is KeyTrigger.Key) {
+            when (cap.trigger.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_A -> KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B, 0)
+                KeyEvent.KEYCODE_BUTTON_B -> KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A, 0)
+                else -> cap.trigger
+            }
+        } else cap.trigger
+        when (normalized) {
             KeyTrigger.Key(KeyEvent.KEYCODE_DPAD_UP, 0),
             KeyTrigger.Axis(MotionEvent.AXIS_HAT_Y, false),
             KeyTrigger.Axis(MotionEvent.AXIS_Y, false) -> {

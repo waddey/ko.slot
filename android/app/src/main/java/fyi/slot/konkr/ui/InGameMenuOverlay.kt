@@ -103,6 +103,25 @@ internal class InGameMenuOverlay(
             card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 6) })
         }
 
+        val hints = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 10), 0, 0)
+        }
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.CONFIRM), 16, ConsoleTheme.inkSecondary))
+        hints.addView(TextView(context).apply {
+            text = "Select"
+            styleLabel(10.5f, ConsoleTheme.inkSecondary)
+            setPadding(dp(context, 5), 0, dp(context, 14), 0)
+        })
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.BACK), 16, ConsoleTheme.inkSecondary))
+        hints.addView(TextView(context).apply {
+            text = "Resume"
+            styleLabel(10.5f, ConsoleTheme.inkSecondary)
+            setPadding(dp(context, 5), 0, 0, 0)
+        })
+        card.addView(hints)
+
         updateFocus()
     }
 

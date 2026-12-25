@@ -69,7 +69,7 @@ internal object SlotUpdatePolicy {
 
     /** 1 for the release's APK, 0 for anything else. */
     fun apkRank(name: String, version: String): Int =
-        if (name == "slot-for-android-$version-arm64.apk") 1 else 0
+        if (name == "slot-for-android-$version-arm64.apk" || name == "ko-slot-$version-arm64.apk") 1 else 0
 
     /** The digest must still match when a downloaded APK is reused.
      * Keep reads bounded even if the cached file changes while being read. */

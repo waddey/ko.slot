@@ -59,7 +59,9 @@ class SlotModeService : AccessibilityService() {
     private var leavingAt = -LEAVING_MS
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val code = if (LowRamPrefs.isAyaneoExtraKey(event.keyCode, event)) {
+        val code = if (LowRamPrefs.isAyaneoExtraKey(event.keyCode, event) &&
+            fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT
+        ) {
             KeyEvent.KEYCODE_BUTTON_SELECT
         } else event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN

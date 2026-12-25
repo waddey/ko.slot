@@ -1,9 +1,14 @@
 package fyi.slot.konkr.input
 
 import android.content.Context
+import android.os.Build
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import fyi.slot.konkr.LowRamPrefs
+import fyi.slot.konkr.ui.ConsoleStore
+import fyi.slot.konkr.ui.ControllerProfile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -153,6 +158,7 @@ internal data class ConnectedController(
     val hasSticks: Boolean,
     val hasTriggers: Boolean,
     val hasBackButtons: Boolean,
+    val detectedProfile: ControllerProfile = ControllerProfile.GENERIC,
 )
 
 internal data class CapturedInput(
@@ -171,6 +177,56 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
         const val ALL_CONSOLES_SCOPE = "ALL_CONSOLES"
         private const val PRESS_THRESHOLD = 0.42f
         private const val RELEASE_THRESHOLD = 0.24f
+        private const val KEYMAP_SCHEMA_VERSION = 2
+
+        private val NOISE_DEVICE_TOKENS = listOf(
+            "motion sensor", "touchpad", "imu", "accdet", "mtk-kpd", "mtk-tpd",
+            "hyn_ts", "consumer control", "fingerprint", "gpio-keys", "headset",
+        )
+
+        fun classifyProfile(name: String, vendorId: Int, productId: Int, external: Boolean): ControllerProfile {
+            val lower = name.lowercase()
+            if (vendorId == 0x054c || lower.contains("dualsense") || lower.contains("dualshock") ||
+                lower.contains("playstation") || lower.contains("ps4") || lower.contains("ps5") ||
+                (lower.contains("wireless controller") && !lower.contains("xbox") && vendorId != 0x045e)
+            ) return ControllerProfile.PLAYSTATION
+            if (vendorId == 0x057e || lower.contains("nintendo") || lower.contains("pro controller") ||
+                lower.contains("joy-con") || lower.contains("switch")
+            ) return ControllerProfile.NINTENDO
+            if (lower.contains("ayaneo") || lower.contains("konkr") || lower.contains("pocket air") ||
+                lower.contains("pocket s") || lower.contains("pocket dmg") ||
+                lower.contains("pocket micro") || lower.contains("pocket evo")
+            ) return ControllerProfile.AYANEO
+            val mfr = Build.MANUFACTURER.orEmpty()
+            val model = Build.MODEL.orEmpty()
+            if (!external || (vendorId == 0x045e && productId == 0x028e)) {
+                if (mfr.contains("AYANEO", ignoreCase = true) || model.contains("AYANEO", ignoreCase = true) ||
+                    model.contains("Pocket Air", ignoreCase = true)
+                ) return ControllerProfile.AYANEO
+            }
+            if (vendorId == 0x045e || lower.contains("xbox") || lower.contains("x-box") || lower.contains("xinput")) {
+                return ControllerProfile.XBOX
+            }
+            return ControllerProfile.GENERIC
+        }
+
+        fun detectHardwareProfile(): ControllerProfile {
+            val pads = try { connectedControllers() } catch (_: Throwable) { emptyList() }
+            val chosen = pads.firstOrNull { it.external && it.detectedProfile != ControllerProfile.GENERIC }
+                ?: pads.firstOrNull { it.detectedProfile != ControllerProfile.GENERIC }
+                ?: pads.firstOrNull()
+            if (chosen != null && chosen.detectedProfile != ControllerProfile.GENERIC) {
+                return chosen.detectedProfile
+            }
+            val mfr = Build.MANUFACTURER.orEmpty()
+            val model = Build.MODEL.orEmpty()
+            return when {
+                mfr.contains("AYANEO", ignoreCase = true) || model.contains("AYANEO", ignoreCase = true) ||
+                    model.contains("Pocket Air", ignoreCase = true) -> ControllerProfile.AYANEO
+                mfr.contains("Nintendo", ignoreCase = true) -> ControllerProfile.NINTENDO
+                else -> ControllerProfile.GENERIC
+            }
+        }
 
         val TRACKED_AXES = intArrayOf(
             MotionEvent.AXIS_HAT_X,
@@ -214,24 +270,35 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
             val out = ArrayList<ConnectedController>()
             for (id in InputDevice.getDeviceIds()) {
                 val d = InputDevice.getDevice(id) ?: continue
-                if (d.isVirtual) continue
+                if (d.isVirtual || id <= 0) continue
+                val devName = d.name.orEmpty()
+                val lowerName = devName.lowercase()
+                if (NOISE_DEVICE_TOKENS.any { lowerName.contains(it) }) continue
                 val src = d.sources
-                val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                    (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-                    (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
-                if (!isPad) continue
+                val isGamepad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                val isJoystickWithAxes = (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+                    (d.getMotionRange(MotionEvent.AXIS_X) != null || d.getMotionRange(MotionEvent.AXIS_Y) != null)
+                val hasFaceKeys = runCatching {
+                    d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B).any { it }
+                }.getOrDefault(false)
+                if (lowerName.contains("uinput") && !isGamepad && !hasFaceKeys) continue
+                if (!isGamepad && !isJoystickWithAxes && !hasFaceKeys) continue
                 val hasSticks = d.getMotionRange(MotionEvent.AXIS_X) != null && d.getMotionRange(MotionEvent.AXIS_Y) != null
                 val hasTriggers = d.getMotionRange(MotionEvent.AXIS_LTRIGGER) != null || d.getMotionRange(MotionEvent.AXIS_BRAKE) != null
-                val hasBack = d.hasKeys(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1).all { it }
+                val hasBack = runCatching {
+                    d.hasKeys(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1).all { it }
+                }.getOrDefault(false)
+                val profile = classifyProfile(devName, d.vendorId, d.productId, d.isExternal)
                 out.add(
                     ConnectedController(
                         id = id,
-                        name = d.name ?: "Controller",
+                        name = devName.ifBlank { "Controller" },
                         vidPid = "%04x:%04x".format(d.vendorId, d.productId),
                         external = d.isExternal,
                         hasSticks = hasSticks,
                         hasTriggers = hasTriggers,
                         hasBackButtons = hasBack,
+                        detectedProfile = profile,
                     )
                 )
             }
@@ -255,6 +322,18 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
 
     // Hysteresis state per (deviceId, axisId) for clean analog -> digital edges
     private val axisState = HashMap<Long, Int>()
+    @Volatile
+    private var lastAxisDpadAt: Long = 0L
+
+    fun isRecentAxisDpad(): Boolean = (SystemClock.uptimeMillis() - lastAxisDpadAt) < 140L
+
+    /** Matches built-in Ayaneo Space keys (753/754) OR any custom key learned in Settings. */
+    fun isSpaceOrExtraKey(context: Context, keyCode: Int, event: KeyEvent): Boolean {
+        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) return true
+        val learned = ConsoleStore.spaceKeyTrigger(context) ?: return false
+        val id = KeyTrigger.fromKeyEvent(keyCode, event.scanCode).id
+        return id == learned || (event.scanCode > 0 && "s:${event.scanCode}" == learned)
+    }
 
     init {
         load()
@@ -396,6 +475,14 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
     fun captureKeyEvent(event: KeyEvent): Boolean {
         val listener = captureListener ?: return false
         if (event.repeatCount > 0) return true
+        if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0 &&
+            event.keyCode in setOf(
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            ) && isRecentAxisDpad()
+        ) {
+            return true
+        }
         val pressed = event.action == KeyEvent.ACTION_DOWN
         val trigger = KeyTrigger.fromKeyEvent(event.keyCode, event.scanCode)
         val deviceName = event.device?.name ?: "Built-in"
@@ -432,6 +519,11 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
             }
             if (next != prev) {
                 axisState[key] = next
+                if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y ||
+                    axis == MotionEvent.AXIS_X || axis == MotionEvent.AXIS_Y
+                ) {
+                    lastAxisDpadAt = SystemClock.uptimeMillis()
+                }
                 if (prev == 1) edges.add(KeyTrigger.Axis(axis, true) to false)
                 if (prev == -1) edges.add(KeyTrigger.Axis(axis, false) to false)
                 if (next == 1) edges.add(KeyTrigger.Axis(axis, true) to true)
@@ -443,6 +535,7 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
 
     fun toJson(): String {
         val root = JSONObject()
+        root.put("version", KEYMAP_SCHEMA_VERSION)
         val globalObj = JSONObject()
         for ((action, ids) in globalBindings) {
             val arr = JSONArray()
@@ -463,6 +556,7 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
 
     fun fromJson(json: String) {
         val root = JSONObject(json)
+        val version = root.optInt("version", 1)
         root.optJSONObject("global")?.let { g ->
             for (action in ConsoleAction.entries) {
                 val arr = g.optJSONArray(action.name) ?: continue
@@ -470,6 +564,14 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
                 for (i in 0 until arr.length()) {
                     val id = arr.optString(i)
                     if (KeyTrigger.parse(id) != null) list.add(id)
+                }
+                // Migrate v1 -> v2: remove legacy hardcoded Ayaneo 753/754 from MENU/PAUSE_MENU
+                // so the Space key consistently acts as SELECT (or the user's chosen Space action).
+                if (version < 2 && (action == ConsoleAction.MENU || action == ConsoleAction.PAUSE_MENU)) {
+                    list.remove("k:753")
+                    list.remove("k:754")
+                    list.remove("s:753")
+                    list.remove("s:754")
                 }
                 globalBindings[action] = list
             }

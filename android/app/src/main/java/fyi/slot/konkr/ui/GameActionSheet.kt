@@ -85,13 +85,13 @@ internal class GameActionSheet(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(context, 12), 0, 0)
         }
-        hints.addView(ConsoleTheme.iconView(context, R.drawable.ic_btn_a, 16, ConsoleTheme.inkSecondary))
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.CONFIRM), 16, ConsoleTheme.inkSecondary))
         hints.addView(TextView(context).apply {
             text = "Select"
             styleLabel(10.5f, ConsoleTheme.inkSecondary)
             setPadding(dp(context, 5), 0, dp(context, 14), 0)
         })
-        hints.addView(ConsoleTheme.iconView(context, R.drawable.ic_btn_b, 16, ConsoleTheme.inkSecondary))
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.BACK), 16, ConsoleTheme.inkSecondary))
         hints.addView(TextView(context).apply {
             text = "Close"
             styleLabel(10.5f, ConsoleTheme.inkSecondary)
@@ -179,7 +179,13 @@ internal class GameActionSheet(
     }
 
     fun handleKey(keyCode: Int): Boolean {
-        when (keyCode) {
+        val swap = ConsoleStore.isSwapAb(context)
+        val effective = if (swap) when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> keyCode
+        } else keyCode
+        when (effective) {
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (selected > 0) {
                     selected--

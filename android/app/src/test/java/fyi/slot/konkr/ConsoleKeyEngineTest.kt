@@ -6,6 +6,7 @@ import fyi.slot.konkr.input.ConsoleAction
 import fyi.slot.konkr.input.ConsoleKeyEngine
 import fyi.slot.konkr.input.KeyTrigger
 import fyi.slot.konkr.input.RetroButton
+import fyi.slot.konkr.ui.ControllerProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,5 +68,57 @@ class ConsoleKeyEngineTest {
         assertFalse(defaults[ConsoleAction.MENU]!!.contains("k:754"))
         assertFalse(defaults[ConsoleAction.PAUSE_MENU]!!.contains("k:753"))
         assertFalse(defaults[ConsoleAction.PAUSE_MENU]!!.contains("k:754"))
+    }
+
+    @Test
+    fun migrates_v1_keymap_removing_legacy_ayaneo_keys_from_menu_and_pause() {
+        val v1Json = """
+            {
+              "global": {
+                "MENU": ["k:${KeyEvent.KEYCODE_BUTTON_START}", "k:753", "k:754"],
+                "PAUSE_MENU": ["k:${KeyEvent.KEYCODE_BUTTON_MODE}", "k:753", "s:754"]
+              }
+            }
+        """.trimIndent()
+        val engine = ConsoleKeyEngine(null)
+        engine.fromJson(v1Json)
+        assertFalse(engine.globalTriggers(ConsoleAction.MENU).contains("k:753"))
+        assertFalse(engine.globalTriggers(ConsoleAction.MENU).contains("k:754"))
+        assertFalse(engine.globalTriggers(ConsoleAction.PAUSE_MENU).contains("k:753"))
+        assertFalse(engine.globalTriggers(ConsoleAction.PAUSE_MENU).contains("s:754"))
+        assertTrue(engine.globalTriggers(ConsoleAction.MENU).contains("k:${KeyEvent.KEYCODE_BUTTON_START}"))
+    }
+
+    @Test
+    fun classifies_controller_profiles_accurately() {
+        assertEquals(
+            ControllerProfile.PLAYSTATION,
+            ConsoleKeyEngine.classifyProfile("DualSense Wireless Controller", 0x054c, 0x0ce6, true),
+        )
+        assertEquals(
+            ControllerProfile.PLAYSTATION,
+            ConsoleKeyEngine.classifyProfile("Wireless Controller", 0x054c, 0x09cc, true),
+        )
+        assertEquals(
+            ControllerProfile.XBOX,
+            ConsoleKeyEngine.classifyProfile("Xbox Wireless Controller", 0x045e, 0x0b13, true),
+        )
+        assertEquals(
+            ControllerProfile.NINTENDO,
+            ConsoleKeyEngine.classifyProfile("Pro Controller", 0x057e, 0x2009, true),
+        )
+        assertEquals(
+            ControllerProfile.AYANEO,
+            ConsoleKeyEngine.classifyProfile("AYANEO Controller", 0x045e, 0x028e, false),
+        )
+    }
+
+    @Test
+    fun swap_ab_flips_confirm_and_back_in_ui_actions() {
+        val engine = ConsoleKeyEngine(null)
+        assertEquals(ConsoleAction.CONFIRM, engine.matchUiAction(KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A), swapAb = false))
+        assertEquals(ConsoleAction.BACK, engine.matchUiAction(KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B), swapAb = false))
+        assertEquals(ConsoleAction.BACK, engine.matchUiAction(KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A), swapAb = true))
+        assertEquals(ConsoleAction.CONFIRM, engine.matchUiAction(KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B), swapAb = true))
     }
 }

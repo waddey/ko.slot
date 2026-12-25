@@ -1,17 +1,24 @@
 package fyi.slot.konkr.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import fyi.slot.konkr.R
 import fyi.slot.konkr.Systems
 import fyi.slot.konkr.input.ConsoleKeyEngine
+import fyi.slot.konkr.input.KeyTrigger
+import fyi.slot.konkr.ui.ConsoleTheme.ButtonRole
 import fyi.slot.konkr.ui.ConsoleTheme.dp
+import fyi.slot.konkr.ui.ConsoleTheme.sdp
 import fyi.slot.konkr.ui.ConsoleTheme.styleBody
 import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
 import fyi.slot.konkr.ui.ConsoleTheme.styleTitle
@@ -19,10 +26,11 @@ import java.util.Locale
 
 /**
  * Clean 2-pane Minimal Flat Dark console settings overlay:
- * Library · Platforms Checklist · Controls & Key Mapper · Performance & UI · System.
+ * Library · Platforms Checklist · Controls & Keys · Display & UI · System.
  */
 internal class ConsoleSettingsOverlay(
     context: Context,
+    private val keyEngine: ConsoleKeyEngine,
     private val hiddenSystems: MutableSet<String>,
     private val versionName: String,
     private val onPickRomFolder: () -> Unit,
@@ -32,10 +40,13 @@ internal class ConsoleSettingsOverlay(
     private val onPickStateFolder: () -> Unit,
     private val onTogglePlatform: (key: String, hideNow: Boolean) -> Unit,
     private val onOpenKeyMapper: () -> Unit,
+    private val onDisplayScaleChanged: () -> Unit = {},
+    private val onUiPrefsChanged: () -> Unit = {},
     private val onClearArtCache: () -> Unit,
     private val onCheckUpdates: () -> Unit,
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
+    private val onShowCredits: () -> Unit = {},
     private val onClose: () -> Unit,
 ) : FrameLayout(context) {
 
@@ -43,7 +54,7 @@ internal class ConsoleSettingsOverlay(
         LIBRARY("Library", R.drawable.ic_ui_folder),
         PLATFORMS("Platforms", R.drawable.ic_ui_layers),
         CONTROLS("Controls & Keys", R.drawable.ic_ui_gamepad),
-        PERFORMANCE("Performance & UI", R.drawable.ic_ui_bolt),
+        DISPLAY("Display & UI", R.drawable.ic_ui_bolt),
         SYSTEM("System", R.drawable.ic_ui_settings),
     }
 
@@ -66,8 +77,23 @@ internal class ConsoleSettingsOverlay(
     private val rightScroll = ScrollView(context)
     private val rightHeading = TextView(context)
     private val statusNote = TextView(context)
+    private val footer = LinearLayout(context)
+    private val main = Handler(Looper.getMainLooper())
+    private var spaceCaptureModal: View? = null
+    private var spaceCaptureTimeout: Runnable? = null
     private var updateCode: Int = 0
     private var updateAvailable: String = ""
+
+    fun refreshControllers() {
+        if (Cat.entries[activeCat] == Cat.CONTROLS) {
+            rebuildRight()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        closeSpaceCapture()
+        super.onDetachedFromWindow()
+    }
 
     fun setUpdateStatus(code: Int, available: String) {
         updateCode = code
@@ -157,26 +183,37 @@ internal class ConsoleSettingsOverlay(
         outer.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(context, 10) })
 
         // Footer
-        val footer = LinearLayout(context).apply {
+        footer.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(context, 8), 0, 0)
         }
-        fun hint(icon: Int, label: String) {
-            footer.addView(ConsoleTheme.iconView(context, icon, 18, ConsoleTheme.inkSecondary))
+        rebuildFooter()
+        outer.addView(footer, LinearLayout.LayoutParams(-1, sdp(context, 30)))
+
+        rebuildRail()
+        rebuildRight()
+    }
+
+    private fun rebuildFooter() {
+        footer.removeAllViews()
+        val iconPx = sdp(context, 18)
+        fun hint(role: ButtonRole, label: String) {
+            val iv = ImageView(context).apply {
+                setImageResource(ConsoleTheme.buttonIcon(context, role))
+                imageTintList = android.content.res.ColorStateList.valueOf(ConsoleTheme.inkSecondary)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            footer.addView(iv, LinearLayout.LayoutParams(iconPx, iconPx))
             footer.addView(TextView(context).apply {
                 text = label
                 styleLabel(11f, ConsoleTheme.inkSecondary)
                 setPadding(dp(context, 5), 0, dp(context, 14), 0)
             })
         }
-        hint(R.drawable.ic_btn_a, "Select / Toggle")
-        hint(R.drawable.ic_btn_dpad, "Switch Pane")
-        hint(R.drawable.ic_btn_b, "Close")
-        outer.addView(footer, LinearLayout.LayoutParams(-1, dp(context, 28)))
-
-        rebuildRail()
-        rebuildRight()
+        hint(ButtonRole.CONFIRM, "Select / Toggle")
+        hint(ButtonRole.DPAD, "Switch Pane")
+        hint(ButtonRole.BACK, "Close")
     }
 
     private fun rebuildRail() {
@@ -232,15 +269,75 @@ internal class ConsoleSettingsOverlay(
             }
             Cat.CONTROLS -> {
                 val pads = ConsoleKeyEngine.connectedControllers()
+                val profile = ConsoleStore.controllerProfile(context)
+                val effective = ConsoleStore.effectiveProfile(context)
                 val swap = ConsoleStore.isSwapAb(context)
                 val haptics = ConsoleStore.isHapticEnabled(context)
+                val spaceAction = ConsoleStore.spaceKeyAction(context)
+                val learnedSpace = ConsoleStore.spaceKeyTrigger(context)
+                    ?.let { KeyTrigger.parse(it)?.label() } ?: "753 / 754"
+                val isXbox = keyEngine.isXboxLayout(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
+
+                rightRows.add(SettingRow(
+                    title = "Controller Profile",
+                    subtitle = if (profile == ControllerProfile.AUTO)
+                        "Auto-detected: ${effective.label}" else "Manual button icons & prompt style",
+                    value = if (profile == ControllerProfile.AUTO) "AUTO (${effective.shortLabel})" else profile.label,
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val entries = ControllerProfile.entries
+                    val next = entries[(entries.indexOf(profile) + 1) % entries.size]
+                    ConsoleStore.setControllerProfile(context, next)
+                    onUiPrefsChanged()
+                    rebuildFooter()
+                    note("Controller profile: ${next.label}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Swap Menu Confirm / Back",
+                    subtitle = "Active prompts: ${ConsoleTheme.confirmGlyphName(context)} Confirm / ${ConsoleTheme.backGlyphName(context)} Back",
+                    value = if (swap) "SWAPPED" else "DEFAULT",
+                    valueColor = if (swap) ConsoleTheme.accent else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setSwapAb(context, !swap)
+                    onUiPrefsChanged()
+                    rebuildFooter()
+                    note("Menu prompts: ${ConsoleTheme.confirmGlyphName(context)} Confirm / ${ConsoleTheme.backGlyphName(context)} Back")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Ayaneo Space / Extra Key Action",
+                    subtitle = "Applies to Ayaneo Space (753/754) and learned extra key",
+                    value = spaceAction.label,
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val entries = SpaceKeyAction.entries
+                    val next = entries[(entries.indexOf(spaceAction) + 1) % entries.size]
+                    ConsoleStore.setSpaceKeyAction(context, next)
+                    note("Space key: ${next.label}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Detect Space / Extra Key",
+                    subtitle = "Press your handheld's Space or extra button once to learn it",
+                    value = learnedSpace,
+                    valueColor = ConsoleTheme.success,
+                ) {
+                    openSpaceCapture()
+                })
+                rightRows.add(SettingRow(
+                    title = "In-Game Layout (All Consoles)",
+                    subtitle = "Quick preset swapping A↔B and X↔Y in cores",
+                    value = if (isXbox) "XBOX / PS" else "NINTENDO",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    if (isXbox) keyEngine.applyNintendoPreset(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
+                    else keyEngine.applyXboxSwapPreset(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
+                    note("In-game layout: ${if (isXbox) "Nintendo" else "Xbox / PS"}")
+                    rebuildRight()
+                })
                 rightRows.add(SettingRow("Live Key Detector & Mapper", "Inspect every button/trigger/scanCode & remap per console", "OPEN", ConsoleTheme.accent) {
                     onOpenKeyMapper()
-                })
-                rightRows.add(SettingRow("Swap Menu A / B", "Xbox-style confirmation layout", if (swap) "ON" else "OFF", if (swap) ConsoleTheme.accent else ConsoleTheme.inkMuted) {
-                    ConsoleStore.setSwapAb(context, !swap)
-                    note("Menu A/B swap: ${if (!swap) "ON" else "OFF"}")
-                    rebuildRight()
                 })
                 rightRows.add(SettingRow("Navigation Haptics", "Subtle click feedback on D-pad moves", if (haptics) "ON" else "OFF", if (haptics) ConsoleTheme.success else ConsoleTheme.inkMuted) {
                     ConsoleStore.setHapticEnabled(context, !haptics)
@@ -252,6 +349,7 @@ internal class ConsoleSettingsOverlay(
                 } else {
                     pads.forEach { p ->
                         val caps = buildList {
+                            add(p.detectedProfile.shortLabel)
                             if (p.hasSticks) add("Sticks")
                             if (p.hasTriggers) add("Triggers")
                             if (p.external) add("External") else add("Built-in")
@@ -260,8 +358,25 @@ internal class ConsoleSettingsOverlay(
                     }
                 }
             }
-            Cat.PERFORMANCE -> {
+            Cat.DISPLAY -> {
+                val scaleStep = ConsoleStore.uiScaleStep(context)
                 val (ramMb, tier) = ConsoleStore.ramSummary()
+                rightRows.add(
+                    SettingRow(
+                        title = "Display & Icon Size",
+                        subtitle = "Scales icons, game cards, labels & button prompts",
+                        value = ConsoleStore.uiScaleLabel(scaleStep),
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val next = (scaleStep + 1) % ConsoleStore.uiScaleStepCount()
+                        ConsoleStore.setUiScaleStep(context, next)
+                        onDisplayScaleChanged()
+                        rightHeading.styleTitle(16f)
+                        rebuildFooter()
+                        note("Display size: ${ConsoleStore.uiScaleLabel(next)}")
+                        rebuildRight()
+                    }
+                )
                 rightRows.add(
                     SettingRow(
                         title = "Automatic Low-RAM Tier",
@@ -302,8 +417,10 @@ internal class ConsoleSettingsOverlay(
                     onClose()
                     onOpenRa()
                 })
-                rightRows.add(SettingRow("Version", "slot. Lite — Modern Kotlin Edition", "v$versionName", ConsoleTheme.inkSecondary, interactive = false))
-                rightRows.add(SettingRow("Credits", "Baggio94 · Brandon Kowalski · Markus", "Upstream", ConsoleTheme.inkMuted, interactive = false))
+                rightRows.add(SettingRow("Version", "ko.slot — Modern Kotlin Console", "v$versionName", ConsoleTheme.inkSecondary, interactive = false))
+                rightRows.add(SettingRow("Credits & Open Source", "Baggio94 · Brandon Kowalski · Markus · Libretro · RA", "VIEW", ConsoleTheme.accent) {
+                    onShowCredits()
+                })
             }
         }
 
@@ -375,8 +492,92 @@ internal class ConsoleSettingsOverlay(
         postDelayed({ if (statusNote.text == msg) statusNote.text = "" }, 2600L)
     }
 
+    private fun openSpaceCapture() {
+        closeSpaceCapture()
+        val veil = FrameLayout(context).apply {
+            setBackgroundColor(ConsoleTheme.bgOverlay)
+            isClickable = true
+        }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 16f, ConsoleTheme.accent, 1.5f)
+            setPadding(dp(context, 28), dp(context, 22), dp(context, 28), dp(context, 20))
+        }
+        box.addView(TextView(context).apply {
+            text = "DETECT EXTRA KEY"
+            styleLabel(10.5f, ConsoleTheme.accent)
+        })
+        box.addView(TextView(context).apply {
+            text = "Press your Ayaneo Space or extra button now"
+            styleTitle(17f)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(context, 8), 0, dp(context, 4))
+        })
+        box.addView(TextView(context).apply {
+            text = "Auto-cancels in 5s"
+            styleLabel(11f, ConsoleTheme.inkMuted)
+            setPadding(0, 0, 0, dp(context, 14))
+        })
+        val btns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        btns.addView(TextView(context).apply {
+            text = "Cancel"
+            styleLabel(12f, ConsoleTheme.ink)
+            background = ConsoleTheme.pillBg(context, ConsoleTheme.surfaceElevated, ConsoleTheme.borderStrong, 1f)
+            setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
+            setOnClickListener { closeSpaceCapture() }
+        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 10) })
+        btns.addView(TextView(context).apply {
+            text = "Reset Default"
+            styleLabel(12f, ConsoleTheme.danger)
+            background = ConsoleTheme.pillBg(context, ConsoleTheme.surfaceElevated, ConsoleTheme.danger, 1f)
+            setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
+            setOnClickListener {
+                ConsoleStore.setSpaceKeyTrigger(context, null)
+                closeSpaceCapture()
+                note("Space key reset to default (753 / 754)")
+                rebuildRight()
+            }
+        })
+        box.addView(btns)
+        veil.addView(box, LayoutParams(dp(context, 400), -2, Gravity.CENTER))
+        spaceCaptureModal = veil
+        addView(veil, LayoutParams(-1, -1))
+
+        keyEngine.captureListener = { cap ->
+            if (cap.pressed) {
+                main.post {
+                    ConsoleStore.setSpaceKeyTrigger(context, cap.trigger.id)
+                    closeSpaceCapture()
+                    note("Learned Space key: ${cap.trigger.label()} (k=${cap.keyCode} s=${cap.scanCode})")
+                    rebuildRight()
+                }
+            }
+        }
+        val timeout = Runnable { closeSpaceCapture() }
+        spaceCaptureTimeout = timeout
+        main.postDelayed(timeout, 5000L)
+    }
+
+    private fun closeSpaceCapture() {
+        spaceCaptureTimeout?.let { main.removeCallbacks(it) }
+        spaceCaptureTimeout = null
+        if (spaceCaptureModal != null) {
+            keyEngine.captureListener = null
+            removeView(spaceCaptureModal)
+            spaceCaptureModal = null
+        }
+    }
+
     fun handleKey(keyCode: Int): Boolean {
-        when (keyCode) {
+        if (spaceCaptureModal != null) return true
+        val swap = ConsoleStore.isSwapAb(context)
+        val effective = if (swap) when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
+            else -> keyCode
+        } else keyCode
+        when (effective) {
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (!focusInRight) {
                     if (activeCat > 0) {

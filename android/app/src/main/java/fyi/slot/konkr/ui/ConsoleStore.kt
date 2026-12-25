@@ -2,22 +2,48 @@ package fyi.slot.konkr.ui
 
 import android.content.Context
 import fyi.slot.konkr.GameKeys
+import fyi.slot.konkr.input.ConsoleKeyEngine
 import org.json.JSONArray
 import java.io.File
 import java.util.Locale
 
+internal enum class ControllerProfile(val label: String, val shortLabel: String) {
+    AUTO("Auto-Detect", "AUTO"),
+    AYANEO("Ayaneo", "AYANEO"),
+    XBOX("Xbox", "XBOX"),
+    PLAYSTATION("PlayStation (PS4 / PS5)", "PS4/PS5"),
+    NINTENDO("Nintendo", "NINTENDO"),
+    GENERIC("Handheld / Generic", "GENERIC"),
+}
+
+internal enum class SpaceKeyAction(val label: String) {
+    SELECT("SELECT (Default)"),
+    PAUSE_MENU("In-Game Pause Menu"),
+    SETTINGS("Home Settings"),
+    SEARCH("Quick Search"),
+    EXIT_GAME("Save & Exit"),
+    DISABLED("Disabled"),
+}
+
 /**
- * Shared persistence bridge between the Kotlin console UI and Slot's existing
- * data files (favorites, recents, hidden platforms, UI mode & haptics).
+ * Shared persistence bridge between ko.slot's Kotlin console UI and Slot's existing
+ * data files (favorites, recents, hidden platforms, scale, controller profile, Space key & haptics).
  */
 internal object ConsoleStore {
     private const val UI_PREFS = "slot-modern-ui"
     private const val KEY_MODERN_UI = "modern_ui_enabled"
     private const val KEY_HAPTIC_NAV = "haptic_nav"
     private const val KEY_SWAP_AB = "menu_swap_ab"
+    private const val KEY_UI_SCALE_STEP = "ui_scale_step"
+    private const val KEY_CONTROLLER_PROFILE = "controller_profile"
+    private const val KEY_SPACE_KEY_ACTION = "space_key_action"
+    private const val KEY_SPACE_KEY_TRIGGER = "space_key_trigger"
 
     private const val FAVORITES_FILE = "konkr-favorites.json"
     private const val RECENTS_FILE = "konkr-recents.json"
+
+    private val SCALE_FACTORS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f)
+    private val SCALE_LABELS = arrayOf("Compact (85%)", "Standard (100%)", "Large (115%)", "Extra Large (130%)")
 
     fun isModernUiEnabled(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
@@ -39,6 +65,60 @@ internal object ConsoleStore {
     fun setSwapAb(context: Context, swap: Boolean) {
         context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_SWAP_AB, swap).apply()
+    }
+
+    fun uiScaleStep(context: Context): Int =
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_UI_SCALE_STEP, 1)
+            .coerceIn(0, SCALE_FACTORS.lastIndex)
+
+    fun setUiScaleStep(context: Context, step: Int) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_UI_SCALE_STEP, step.coerceIn(0, SCALE_FACTORS.lastIndex)).apply()
+    }
+
+    fun uiScaleFloat(context: Context): Float = SCALE_FACTORS[uiScaleStep(context)]
+    fun uiScaleLabel(step: Int): String = SCALE_LABELS[step.coerceIn(0, SCALE_LABELS.lastIndex)]
+    fun uiScaleStepCount(): Int = SCALE_FACTORS.size
+
+    fun controllerProfile(context: Context): ControllerProfile {
+        val raw = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CONTROLLER_PROFILE, ControllerProfile.AUTO.name)
+        return ControllerProfile.entries.firstOrNull { it.name == raw } ?: ControllerProfile.AUTO
+    }
+
+    fun setControllerProfile(context: Context, profile: ControllerProfile) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_CONTROLLER_PROFILE, profile.name).apply()
+    }
+
+    fun effectiveProfile(context: Context): ControllerProfile {
+        val selected = controllerProfile(context)
+        return if (selected == ControllerProfile.AUTO) {
+            ConsoleKeyEngine.detectHardwareProfile()
+        } else selected
+    }
+
+    fun spaceKeyAction(context: Context): SpaceKeyAction {
+        val raw = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SPACE_KEY_ACTION, SpaceKeyAction.SELECT.name)
+        return SpaceKeyAction.entries.firstOrNull { it.name == raw } ?: SpaceKeyAction.SELECT
+    }
+
+    fun setSpaceKeyAction(context: Context, action: SpaceKeyAction) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_SPACE_KEY_ACTION, action.name).apply()
+    }
+
+    fun spaceKeyTrigger(context: Context): String? =
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SPACE_KEY_TRIGGER, null)?.takeIf { it.isNotBlank() }
+
+    fun setSpaceKeyTrigger(context: Context, triggerId: String?) {
+        val ed = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+        if (triggerId.isNullOrBlank()) ed.remove(KEY_SPACE_KEY_TRIGGER)
+        else ed.putString(KEY_SPACE_KEY_TRIGGER, triggerId)
+        ed.apply()
     }
 
     fun loadFavorites(filesDir: File): LinkedHashSet<String> = loadStringList(File(filesDir, FAVORITES_FILE))

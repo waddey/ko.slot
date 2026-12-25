@@ -548,9 +548,18 @@ open class MainActivity : Activity() {
     // Controllers last sent to slot. (nativeControllers), by device id.
     internal val knownControllers = HashSet<Int>()
     internal val controllerListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = pushControllers()
-        override fun onInputDeviceRemoved(deviceId: Int) = pushControllers()
-        override fun onInputDeviceChanged(deviceId: Int) = pushControllers()
+        override fun onInputDeviceAdded(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
+        override fun onInputDeviceChanged(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
     }
     internal var stickForwarded = false
     @Volatile internal var latestVsyncFrameNs = 0L
@@ -573,7 +582,7 @@ open class MainActivity : Activity() {
     // and the shelf render continuously.
     internal val vsyncCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!displaySyncApplied || raSwapLoopApplied || !resumed || isDestroyed) return
+            if (!hasView || !displaySyncApplied || raSwapLoopApplied || !resumed || isDestroyed) return
             recordVsync(frameTimeNanos)
             view.requestRender()
             Choreographer.getInstance().postFrameCallback(this)
@@ -1373,12 +1382,14 @@ open class MainActivity : Activity() {
             }
             return true
         }
-        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            if (event.repeatCount == 0) {
+        if (::keyEngine.isInitialized && keyEngine.isSpaceOrExtraKey(this, keyCode, event)) {
+            if (fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT &&
+                event.repeatCount == 0
+            ) {
                 EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_SELECT)
                 warmedCandidate.set(null)
                 wakeCarouselRender()
-                sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, true, false)
+                nativeKey(KeyEvent.KEYCODE_BUTTON_SELECT, true)
             }
             return true
         }
@@ -1490,10 +1501,30 @@ open class MainActivity : Activity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!duplicate && modernUiActive) {
+            val code = event.keyCode
+            val isSystemKey = code == KeyEvent.KEYCODE_VOLUME_UP ||
+                code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                code == KeyEvent.KEYCODE_VOLUME_MUTE ||
+                code == KeyEvent.KEYCODE_POWER
+            if (!isSystemKey && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
+                val pressed = event.action == KeyEvent.ACTION_DOWN
+                if (handleModernKey(code, event, pressed)) return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!duplicate && modernUiActive && handleModernMotion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (duplicate) return
-        if (hasFocus && ::view.isInitialized) {
+        if (hasFocus) {
             requestUnbufferedJoystick()
             if (pendingUpdateInstall.hasPending) uiHandler.post { maybeOpenUpdateInstaller() }
         }
@@ -1595,11 +1626,13 @@ open class MainActivity : Activity() {
             }
             return true
         }
-        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_SELECT)
-            warmedCandidate.set(null)
-            wakeCarouselRender()
-            sendKey(event, KeyEvent.KEYCODE_BUTTON_SELECT, false, false)
+        if (::keyEngine.isInitialized && keyEngine.isSpaceOrExtraKey(this, keyCode, event)) {
+            if (fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT) {
+                EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+                warmedCandidate.set(null)
+                wakeCarouselRender()
+                nativeKey(KeyEvent.KEYCODE_BUTTON_SELECT, false)
+            }
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) return true
@@ -1617,6 +1650,10 @@ open class MainActivity : Activity() {
     @Deprecated("Android 12 back key")
     override fun onBackPressed() {
         if (duplicate) return
+        if (modernUiActive && !glGameSessionActive) {
+            consoleShell?.handleAction(fyi.slot.konkr.input.ConsoleAction.BACK)
+            return
+        }
         warmedCandidate.set(null)
         wakeCarouselRender()
         if (nativeIsPlaying()) {
@@ -1863,16 +1900,18 @@ open class MainActivity : Activity() {
         }
         stopAudio()
         cartSounds.pause()
-        // Preserve SRAM and automatic resume state while the GL context is still current.
-        if (hasView && (!modernUiActive || glGameSessionActive)) {
+        // Preserve SRAM and automatic resume state only when a game is actually running.
+        if (hasView && glGameSessionActive && nativeIsPlaying()) {
             val complete = CountDownLatch(1)
             view.queueEvent { try { nativeSuspend() } finally { complete.countDown() } }
             try {
-                if (!complete.await(2, TimeUnit.SECONDS)) SlotLog.w(TAG, "Suspend save timed out")
+                if (!complete.await(1200, TimeUnit.MILLISECONDS)) SlotLog.w(TAG, "Suspend save timed out")
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
-            view.onPause()
+            runCatching { view.onPause() }
+        } else if (hasView && glGameSessionActive) {
+            runCatching { view.onPause() }
         }
         // The final SRAM write above can enqueue a RetroArch/Sync export.
         drainPendingSaveFlush()

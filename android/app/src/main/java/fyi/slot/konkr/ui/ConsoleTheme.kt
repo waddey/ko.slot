@@ -61,23 +61,31 @@ internal object ConsoleTheme {
     fun bold(): Typeface = tfBold
     fun mono(): Typeface = tfMono
 
+    @Volatile var uiScale: Float = 1.0f
+
+    fun syncScale(context: Context) {
+        uiScale = ConsoleStore.uiScaleFloat(context).coerceIn(0.8f, 1.4f)
+    }
+
+    fun ssp(baseSp: Float): Float = baseSp * uiScale
+
     fun TextView.styleTitle(sizeSp: Float = 18f, color: Int = ink) {
         typeface = bold()
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ssp(sizeSp))
         setTextColor(color)
         letterSpacing = -0.015f
     }
 
     fun TextView.styleBody(sizeSp: Float = 13.5f, color: Int = ink, bold: Boolean = false) {
         typeface = if (bold) semiBold() else medium()
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ssp(sizeSp))
         setTextColor(color)
         letterSpacing = 0.0f
     }
 
     fun TextView.styleLabel(sizeSp: Float = 11.5f, color: Int = inkSecondary, tabular: Boolean = false) {
         typeface = if (tabular) mono() else semiBold()
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, ssp(sizeSp))
         setTextColor(color)
         if (tabular) fontFeatureSettings = "tnum"
         letterSpacing = 0.02f
@@ -86,8 +94,72 @@ internal object ConsoleTheme {
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
+    fun sdp(context: Context, value: Int): Int =
+        (value * uiScale * context.resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1)
+
     fun dpF(context: Context, value: Float): Float =
         value * context.resources.displayMetrics.density
+
+    enum class ButtonRole {
+        CONFIRM, BACK, OPTIONS, FAVORITE, L1, R1, L2, R2, START, SELECT, DPAD
+    }
+
+    fun buttonIcon(context: Context, role: ButtonRole): Int {
+        val profile = ConsoleStore.effectiveProfile(context)
+        val swap = ConsoleStore.isSwapAb(context)
+        val isPs = profile == ControllerProfile.PLAYSTATION
+        return when (role) {
+            ButtonRole.CONFIRM -> when {
+                isPs && swap -> R.drawable.ic_btn_ps_circle
+                isPs -> R.drawable.ic_btn_ps_cross
+                swap -> R.drawable.ic_btn_b
+                else -> R.drawable.ic_btn_a
+            }
+            ButtonRole.BACK -> when {
+                isPs && swap -> R.drawable.ic_btn_ps_cross
+                isPs -> R.drawable.ic_btn_ps_circle
+                swap -> R.drawable.ic_btn_a
+                else -> R.drawable.ic_btn_b
+            }
+            ButtonRole.OPTIONS -> if (isPs) R.drawable.ic_btn_ps_square else R.drawable.ic_btn_x
+            ButtonRole.FAVORITE -> if (isPs) R.drawable.ic_btn_ps_triangle else R.drawable.ic_btn_y
+            ButtonRole.L1 -> R.drawable.ic_btn_l1
+            ButtonRole.R1 -> R.drawable.ic_btn_r1
+            ButtonRole.L2 -> R.drawable.ic_btn_l2
+            ButtonRole.R2 -> R.drawable.ic_btn_r2
+            ButtonRole.START -> R.drawable.ic_btn_start
+            ButtonRole.SELECT -> R.drawable.ic_btn_select
+            ButtonRole.DPAD -> R.drawable.ic_btn_dpad
+        }
+    }
+
+    fun confirmGlyphName(context: Context): String {
+        val isPs = ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION
+        val swap = ConsoleStore.isSwapAb(context)
+        return when {
+            isPs && swap -> "○"
+            isPs -> "✕"
+            swap -> "B"
+            else -> "A"
+        }
+    }
+
+    fun backGlyphName(context: Context): String {
+        val isPs = ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION
+        val swap = ConsoleStore.isSwapAb(context)
+        return when {
+            isPs && swap -> "✕"
+            isPs -> "○"
+            swap -> "A"
+            else -> "B"
+        }
+    }
+
+    fun optionsGlyphName(context: Context): String =
+        if (ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION) "□" else "X"
+
+    fun favoriteGlyphName(context: Context): String =
+        if (ConsoleStore.effectiveProfile(context) == ControllerProfile.PLAYSTATION) "△" else "Y"
 
     fun flatBox(
         context: Context,
