@@ -71,7 +71,7 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                 val dialog = SlotModalDialog(
                     this,
                     "HIDE GAME",
-                    "Hide \"$title\" from your shelves? You can restore hidden games anytime in Settings → Library.",
+                    "Hide \"$title\" from your shelves? You can restore hidden games anytime in Settings → Advanced.",
                 )
                 dialog.addButton("Keep Game") { dialog.dismiss() }
                 dialog.addButton("Hide Game") {
@@ -205,7 +205,14 @@ private fun MainActivity.removeDuplicateRomsFromConsoleUi() {
     scanner.execute {
         val favorites = ConsoleStore.loadFavorites(filesDir)
         val recents = ConsoleStore.loadRecents(filesDir)
-        val report = DuplicateRomFinder.findDuplicates(roms, favorites, recents)
+        val savedUris = collectSavedRomUris(filesDir, roms)
+        val report = DuplicateRomFinder.findDuplicates(
+            entries = roms,
+            favorites = favorites,
+            recents = recents,
+            saved = savedUris,
+            keyOf = { GameKeys.name(it.uri) },
+        )
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
             if (report.totalDuplicates == 0) {
@@ -293,6 +300,86 @@ private fun MainActivity.deleteDuplicateRomsConfirmed(report: DuplicateRomFinder
     }
 }
 
+private fun collectSavedRomUris(filesDir: File, roms: List<RomLibrary.IndexEntry>): Set<String> {
+    val savedDigests = HashSet<String>()
+    val savedStems = HashSet<String>()
+    val savesDir = File(filesDir, "Saves")
+    val skipDirs = setOf("FolderBackups", "RetroAchievements", "Resume", "ManualLinks")
+    if (savesDir.isDirectory) {
+        savesDir.listFiles()?.forEach { child ->
+            if (child.isFile && child.length() > 0L) {
+                val prefix = child.name.substringBefore('.').lowercase(Locale.ROOT)
+                if (prefix.length >= 16) savedDigests.add(prefix)
+            } else if (child.isDirectory && child.name !in skipDirs) {
+                val isDigestDir = child.name == "ManualImports" || child.name == "ManualExports"
+                child.listFiles()?.forEach { f ->
+                    if (!f.isFile || f.length() <= 0L) return@forEach
+                    if (isDigestDir) {
+                        val prefix = f.name.substringBefore('.').lowercase(Locale.ROOT)
+                        if (prefix.length >= 16) savedDigests.add(prefix)
+                    } else {
+                        val stem = saveFileStem(f.name)
+                        if (stem.isNotEmpty()) savedStems.add(stem)
+                    }
+                }
+            }
+        }
+    }
+    val statesDir = File(filesDir, "States")
+    if (statesDir.isDirectory) {
+        statesDir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                child.listFiles()?.forEach { f ->
+                    if (f.isFile && f.length() > 0L) {
+                        val stem = saveFileStem(f.name)
+                        if (stem.isNotEmpty()) savedStems.add(stem)
+                    }
+                }
+            }
+        }
+    }
+    if (savedDigests.isEmpty() && savedStems.isEmpty()) return emptySet()
+
+    val protected = HashSet<String>()
+    for (entry in roms) {
+        val hasDigest = savedDigests.isNotEmpty() && runCatching {
+            GameKeys.digest(entry.uri).lowercase(Locale.ROOT) in savedDigests ||
+                GameKeys.legacyDigest(entry.uri).lowercase(Locale.ROOT) in savedDigests
+        }.getOrDefault(false)
+        if (hasDigest) {
+            protected.add(entry.uri)
+            continue
+        }
+        if (savedStems.isNotEmpty()) {
+            val rawName = entry.filename.ifBlank { entry.title }
+            val stem = romFileStem(rawName)
+            if (stem.isNotEmpty() && stem in savedStems) {
+                protected.add(entry.uri)
+            }
+        }
+    }
+    return protected
+}
+
+private fun saveFileStem(fileName: String): String {
+    val lower = fileName.lowercase(Locale.ROOT)
+    return when {
+        lower.endsWith(".state.auto") -> lower.removeSuffix(".state.auto")
+        lower.endsWith(".state.png") -> lower.removeSuffix(".state.png")
+        '.' in lower -> lower.substringBeforeLast('.')
+        else -> lower
+    }
+}
+
+private fun romFileStem(fileName: String): String {
+    val lower = fileName.lowercase(Locale.ROOT)
+    return when {
+        lower.endsWith(".p8.png") -> lower.removeSuffix(".p8.png")
+        '.' in lower -> lower.substringBeforeLast('.')
+        else -> lower
+    }
+}
+
 private fun MainActivity.loadHiddenSystemsIntoConsoleUi(shell: ConsoleShellView) {
     organizerWorker.execute {
         val hidden = LinkedHashSet<String>()
@@ -323,9 +410,15 @@ internal fun MainActivity.ensureGlSurface() {
 
 private var pendingWarmUri: String? = null
 private var warmDebounceRun: Runnable? = null
+private var pendingRestartRun: Runnable? = null
 private var modernSelectHeld: Boolean = false
 private var modernStartHeld: Boolean = false
 private var kidSettingsHoldRun: Runnable? = null
+
+internal fun MainActivity.cancelPendingRestart() {
+    pendingRestartRun?.let { uiHandler.removeCallbacks(it) }
+    pendingRestartRun = null
+}
 
 internal fun MainActivity.resetModernChordState() {
     modernSelectHeld = false
@@ -430,6 +523,7 @@ internal fun MainActivity.onGameLaunchAborted(rawUri: String, rawMessage: String
 }
 
 internal fun MainActivity.goHomeFromChord() {
+    cancelPendingRestart()
     resetModernChordState()
     if (glGameSessionActive) {
         inGameKeyMapper?.let { rootFrame?.removeView(it) }
@@ -452,6 +546,7 @@ internal fun MainActivity.goHomeFromChord() {
 }
 
 internal fun MainActivity.returnToConsoleUi() {
+    cancelPendingRestart()
     drainPendingSaveFlush()
     hideInGameMenu()
     inGameKeyMapper?.let { rootFrame?.removeView(it) }
@@ -502,15 +597,20 @@ internal fun MainActivity.showInGameMenu() {
         onResume = { hideInGameMenu() },
         onRestartGame = if (restartEntry != null) {
             {
+                val expectedSerial = glLaunchSerial
+                cancelPendingRestart()
                 hideInGameMenu(resumeGame = true)
                 nativeExitGame()
                 wakeCarouselRender()
-                uiHandler.postDelayed({
-                    if (!isDestroyed && modernUiActive) {
+                val restartRun = Runnable {
+                    pendingRestartRun = null
+                    if (!isDestroyed && modernUiActive && glGameSessionActive && glLaunchSerial == expectedSerial) {
                         returnToConsoleUi()
                         launchGameFromConsoleUi(restartEntry, fresh = true)
                     }
-                }, 450L)
+                }
+                pendingRestartRun = restartRun
+                uiHandler.postDelayed(restartRun, 450L)
             }
         } else null,
         onOpenKeyMapper = {
@@ -586,7 +686,7 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
                     if (glGameSessionActive) showInGameMenu() else consoleShell?.openSearchFromExternal()
                 }
                 SpaceKeyAction.EXIT_GAME -> {
-                    if (glGameSessionActive) nativeExitGame()
+                    if (glGameSessionActive) goHomeFromChord()
                 }
                 else -> {}
             }
@@ -713,7 +813,7 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
                     return true
                 }
                 ConsoleAction.EXIT_GAME -> {
-                    nativeExitGame()
+                    goHomeFromChord()
                     return true
                 }
                 else -> {}
