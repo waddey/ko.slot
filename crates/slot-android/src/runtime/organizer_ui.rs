@@ -46,6 +46,8 @@ enum Act {
     ScopeTo(&'static str, &'static str, bool, &'static str),
     /// A RetroAchievements notice turned on or off: its Android action and key.
     RaToggle(i32, &'static str),
+    /// A platform shown or hidden on the shelves (Library > Platforms).
+    PlatformToggle { key: String, name: &'static str, hidden: bool },
     Back,
     Nothing,
 }
@@ -144,7 +146,7 @@ impl Engine {
             OrgPage::Home => "COLLECTIONS & VISIBILITY".into(),
             OrgPage::Collections => "COLLECTIONS".into(),
             OrgPage::Collection(id) => self.org_collection(id).map_or("COLLECTION".into(), |c| c.name.to_uppercase()),
-            OrgPage::HiddenSystems => "HIDDEN SYSTEMS".into(),
+            OrgPage::HiddenSystems => "PLATFORMS".into(),
             OrgPage::HiddenCollections => "HIDDEN COLLECTIONS".into(),
             OrgPage::Folder => "SLOT. FOLDER".into(),
             OrgPage::Ra => "RETROACHIEVEMENTS".into(),
@@ -201,6 +203,22 @@ impl Engine {
             "command": {"action":"scope","category":category,"enabled":to_shared,"carry":carry}}));
     }
 
+    fn toggle_platform(&mut self, key: String, name: &'static str, hidden: bool) {
+        if self.external_pending { return; }
+        let hide_now = !hidden;
+        if hide_now {
+            self.organization.hidden_systems.insert(key.clone());
+        } else {
+            self.organization.hidden_systems.remove(&key);
+        }
+        let notice = if hide_now { format!("{name} hidden") } else { format!("{name} shown") };
+        self.open_organizer(json!({
+            "page": "native_edit",
+            "command": {"action": "hide_system", "key": key, "enabled": hide_now},
+            "notice": notice,
+        }));
+    }
+
     pub(super) fn org_rows(&self) -> Vec<OrgRow> {
         let o = &self.organization;
         let mut out = Vec::new();
@@ -247,12 +265,14 @@ impl Engine {
                     notice: format!("{} deleted", c.name),
                 })));
             },
-            OrgPage::HiddenSystems => for p in Platform::ALL {
+            OrgPage::HiddenSystems => for p in crate::organizer::DEFAULT_SYSTEMS {
                 let key = p.dir_name().to_ascii_lowercase();
                 let hidden = o.hidden_systems.contains(&key);
-                out.push(row(p.name(), if hidden { "Hidden" } else { "Visible" },
-                    Act::Command(json!({"action":"hide_system","key":key,"enabled":!hidden}),
-                        if hidden { format!("{} shown", p.name()) } else { format!("{} hidden", p.name()) })));
+                out.push(row(
+                    p.name(),
+                    if hidden { "OFF" } else { "ON" },
+                    Act::PlatformToggle { key, name: p.name(), hidden },
+                ));
             },
             OrgPage::HiddenCollections => for id in &o.hidden_collections {
                 let name = self.org_collection(id).map_or("Unavailable collection".to_owned(), |c| c.name.clone());
@@ -335,7 +355,7 @@ impl Engine {
         let rows = self.org_rows();
         let row = row.min(rows.len().saturating_sub(1));
         let actionable = rows.get(row).is_some_and(|r| !matches!(r.act, Act::Nothing));
-        let cycles = |act: &Act| matches!(act, Act::Scope(..) | Act::RaToggle(..));
+        let cycles = |act: &Act| matches!(act, Act::Scope(..) | Act::RaToggle(..) | Act::PlatformToggle { .. });
         let mut hints = Vec::new();
         if rows.get(row).is_some_and(|r| cycles(&r.act)) { hints.push(("SWAP", "Change")); }
         else if actionable { hints.push(("A", "Select")); }
@@ -392,6 +412,7 @@ impl Engine {
                         }
                         UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(action);
                     }
+                    Act::PlatformToggle { key, name, hidden } => self.toggle_platform(key, name, hidden),
                     Act::Back => self.org_back(),
                     Act::Nothing => {}
                 }
@@ -405,6 +426,7 @@ impl Engine {
                     UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(action);
                 }
                 Some(Act::Scope(category, name, shared)) => self.switch_scope(category, name, shared),
+                Some(Act::PlatformToggle { key, name, hidden }) => self.toggle_platform(key, name, hidden),
                 _ => {}
             },
             97 => self.org_back(),

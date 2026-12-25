@@ -84,13 +84,14 @@ class SlotUpdatePolicyTest {
     }
 
     @Test fun onlyThisRepositoryIsAccepted() {
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-android/releases/tag/v1.3.6"))
         assertFalse(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-kpa/releases/tag/konkr-v1.3.5"))
-        assertTrue(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-android/releases/tag/v1.3.6"))
-        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-androidx/releases/tag/v1.3.6"))
-        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/someone/slot-for-android/releases/tag/v1.3.6"))
-        assertFalse(SlotUpdatePolicy.assetPath("/Baggio94/slot-for-kpa/releases/download/konkr-v1.3.5/a.apk"))
-        assertTrue(SlotUpdatePolicy.assetPath("/Baggio94/slot-for-android/releases/download/v1.3.6/a.apk"))
-        assertFalse(SlotUpdatePolicy.assetPath("/Baggio94/slot-for-android/archive/v1.3.6.zip"))
+        assertTrue(SlotUpdatePolicy.releasePage("https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram.2"))
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/waddey/slot-for-android-lowramx/releases/tag/v3.4.0-lowram.2"))
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/someone/slot-for-android-lowram/releases/tag/v3.4.0-lowram.2"))
+        assertFalse(SlotUpdatePolicy.assetPath("/Baggio94/slot-for-android/releases/download/v1.3.6/a.apk"))
+        assertTrue(SlotUpdatePolicy.assetPath("/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram.2/a.apk"))
+        assertFalse(SlotUpdatePolicy.assetPath("/waddey/slot-for-android-lowram/archive/v3.4.0-lowram.2.zip"))
     }
 
     @Test fun releaseTagsNameTheirVersion() {

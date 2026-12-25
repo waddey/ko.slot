@@ -455,7 +455,7 @@ mod tests {
         }
         assert_eq!(
             all.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
-            ["dark", "oled", "light", "original"]
+            ["dark", "oled", "light", "original", "flat"]
         );
     }
 

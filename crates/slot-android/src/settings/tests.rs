@@ -544,9 +544,11 @@ fn official_wallpaper_tint_alpha_and_theme_toggle_are_exact() {
     assert_eq!(Appearance::OLED.bar_theme(),Appearance::DARK.bar_theme());
     assert_eq!(serde_json::from_str::<Appearance>("\"oled\"").unwrap(), Appearance::OLED);
     assert_eq!(Appearance::LIGHT.step(true),Appearance::ORIGINAL);
-    assert_eq!(Appearance::ORIGINAL.step(true),Appearance::DARK);
+    assert_eq!(Appearance::ORIGINAL.step(true),Appearance::FLAT);
+    assert_eq!(Appearance::FLAT.step(true),Appearance::DARK);
     // Left walks the same ring backwards.
-    assert_eq!(Appearance::DARK.step(false),Appearance::ORIGINAL);
+    assert_eq!(Appearance::DARK.step(false),Appearance::FLAT);
+    assert_eq!(Appearance::FLAT.step(false),Appearance::ORIGINAL);
     assert_eq!(Appearance::ORIGINAL.step(false),Appearance::LIGHT);
     assert_eq!(Appearance::LIGHT.step(false),Appearance::OLED);
     assert_eq!(Appearance::OLED.step(false),Appearance::DARK);
@@ -700,7 +702,7 @@ fn every_screen_starts_with_lcd3x_on_a_fresh_install() {
     plain.home_bezels_off();
     assert_eq!(konkr, plain);
     let other=Settings::first_install_defaults_for_device(
-        Device { konkr: false, retroid_pocket_classic: false, three_two: false });
+        Device { konkr: false, retroid_pocket_classic: false, three_two: false, low_ram: false });
     for shader in [other.shader_gba, other.shader_gb, other.shader_gbc] {
         assert_eq!(shader, Shader::Lcd3x);
     }

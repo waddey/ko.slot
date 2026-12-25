@@ -1,0 +1,879 @@
+package fyi.slot.konkr.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import fyi.slot.konkr.R
+import fyi.slot.konkr.RomLibrary
+import fyi.slot.konkr.Systems
+import fyi.slot.konkr.input.ConsoleAction
+import fyi.slot.konkr.input.ConsoleKeyEngine
+import fyi.slot.konkr.input.KeyMapperOverlay
+import fyi.slot.konkr.ui.ConsoleTheme.dp
+import fyi.slot.konkr.ui.ConsoleTheme.styleBody
+import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
+import fyi.slot.konkr.ui.ConsoleTheme.styleTitle
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Primary Minimal Flat Dark console home screen — 100% pure Kotlin Views,
+ * all-SVG VectorDrawables, zero OpenGL, zero idle polling loop.
+ */
+internal class ConsoleShellView(
+    context: Context,
+    private val keyEngine: ConsoleKeyEngine,
+    private val versionName: String,
+    private val onLaunchRom: (entry: RomLibrary.IndexEntry, fresh: Boolean) -> Unit,
+    private val onLaunchApp: (packageName: String) -> Unit,
+    private val onSelectCore: (uri: String, core: String) -> Unit,
+    private val onHideGame: (uri: String) -> Unit,
+    private val onTogglePlatform: (platformKey: String, hideNow: Boolean) -> Unit,
+    private val onPickRomFolder: () -> Unit,
+    private val onPickBiosFolder: () -> Unit,
+    private val onRefreshLibrary: () -> Unit,
+    private val onPickSaveFolder: () -> Unit,
+    private val onPickStateFolder: () -> Unit,
+    private val onCheckUpdates: () -> Unit,
+    private val onOpenRa: () -> Unit,
+    private val onSwitchToClassicUi: () -> Unit,
+) : FrameLayout(context) {
+
+    data class DisplayItem(
+        val id: String,
+        val title: String,
+        val platform: String,
+        val isApp: Boolean,
+        val rom: RomLibrary.IndexEntry? = null,
+        val packageName: String? = null,
+    )
+
+    private val artCache = ConsoleArtCache(context)
+    private var allRoms: List<RomLibrary.IndexEntry> = emptyList()
+    private var androidApps: List<DisplayItem> = emptyList()
+    private var favorites: LinkedHashSet<String> = ConsoleStore.loadFavorites(context.filesDir)
+    private var recents: List<String> = ConsoleStore.loadRecents(context.filesDir)
+    private val hiddenSystems: MutableSet<String> = LinkedHashSet()
+
+    private var sections: List<String> = emptyList()
+    private var activeSection = 0
+    private var shownItems: List<DisplayItem> = emptyList()
+    private var selectedPos = 0
+    private var searchQuery = ""
+    private var searchVisible = false
+    private val cols: Int
+
+    // Views
+    private val countPill = TextView(context)
+    private val sectionTitle = TextView(context)
+    private val scanBadge = TextView(context)
+    private val wifiIcon: ImageView
+    private val battIcon: ImageView
+    private val battText = TextView(context)
+    private val clockText = TextView(context)
+    private val stripScroll = HorizontalScrollView(context)
+    private val stripRow = LinearLayout(context)
+    private val searchBar = LinearLayout(context)
+    private val searchInput = EditText(context)
+    private val grid: GridView
+    private val emptyBox = LinearLayout(context)
+    private val emptyTitle = TextView(context)
+    private val emptySubtitle = TextView(context)
+    private val emptyBtn = TextView(context)
+    private val adapter = GridAdapter()
+
+    // Active modal overlay (ActionSheet / Settings / KeyMapper)
+    private var actionSheet: GameActionSheet? = null
+    private var settingsOverlay: ConsoleSettingsOverlay? = null
+    private var keyMapperOverlay: KeyMapperOverlay? = null
+
+    private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val systemReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_BATTERY_CHANGED) updateBattery(intent)
+            updateClockAndWifi()
+        }
+    }
+
+    init {
+        setBackgroundColor(ConsoleTheme.bg)
+        val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
+        cols = when {
+            widthDp >= 900f -> 5
+            widthDp >= 580f -> 4
+            else -> 3
+        }
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(context, 18), dp(context, 12), dp(context, 18), dp(context, 8))
+        }
+        addView(root, LayoutParams(-1, -1))
+
+        // --- Top Status Bar ---
+        val topBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_slot_mark, 22, ConsoleTheme.accent))
+        sectionTitle.apply {
+            text = "slot. Lite"
+            styleTitle(18f)
+            setPadding(dp(context, 9), 0, dp(context, 8), 0)
+        }
+        topBar.addView(sectionTitle)
+        countPill.apply {
+            text = "0"
+            styleLabel(10.5f, ConsoleTheme.inkSecondary, tabular = true)
+            background = ConsoleTheme.pillBg(context, ConsoleTheme.surface, ConsoleTheme.border, 1f)
+            setPadding(dp(context, 9), dp(context, 3), dp(context, 9), dp(context, 3))
+        }
+        topBar.addView(countPill)
+
+        scanBadge.apply {
+            visibility = View.GONE
+            styleLabel(10.5f, ConsoleTheme.accent, tabular = true)
+            background = ConsoleTheme.pillBg(context, ConsoleTheme.accentDim, ConsoleTheme.accent, 1f)
+            setPadding(dp(context, 10), dp(context, 3), dp(context, 10), dp(context, 3))
+        }
+        topBar.addView(scanBadge, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(context, 10) })
+
+        topBar.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+
+        // Auto RAM tier chip
+        val (_, tier) = ConsoleStore.ramSummary()
+        if (tier > 0) {
+            topBar.addView(TextView(context).apply {
+                text = if (tier == 2) "ULTRA" else "LOW-RAM"
+                styleLabel(9.5f, ConsoleTheme.success)
+                background = ConsoleTheme.pillBg(context, ConsoleTheme.surface, ConsoleTheme.border, 1f)
+                setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3))
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 10) })
+        }
+
+        // Quick Search SVG button
+        val searchBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 18, ConsoleTheme.inkSecondary).apply {
+            setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+            setOnClickListener { toggleSearch() }
+        }
+        topBar.addView(searchBtn, LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)).apply { rightMargin = dp(context, 6) })
+
+        // Quick Settings SVG button
+        val settingsBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_settings, 18, ConsoleTheme.inkSecondary).apply {
+            setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
+            setOnClickListener { openSettings() }
+        }
+        topBar.addView(settingsBtn, LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)).apply { rightMargin = dp(context, 10) })
+
+        wifiIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_wifi, 16, ConsoleTheme.inkSecondary)
+        topBar.addView(wifiIcon, LinearLayout.LayoutParams(dp(context, 16), dp(context, 16)).apply { rightMargin = dp(context, 10) })
+
+        battIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_battery, 18, ConsoleTheme.inkSecondary)
+        topBar.addView(battIcon, LinearLayout.LayoutParams(dp(context, 18), dp(context, 18)).apply { rightMargin = dp(context, 4) })
+
+        battText.apply {
+            text = "--%"
+            styleLabel(11f, ConsoleTheme.inkSecondary, tabular = true)
+        }
+        topBar.addView(battText, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 12) })
+
+        clockText.apply {
+            text = clockFmt.format(Date())
+            styleLabel(12f, ConsoleTheme.ink, tabular = true)
+        }
+        topBar.addView(clockText)
+        root.addView(topBar, LinearLayout.LayoutParams(-1, dp(context, 38)))
+
+        // --- Platform Filter Strip ---
+        stripScroll.apply {
+            isHorizontalScrollBarEnabled = false
+            stripRow.orientation = LinearLayout.HORIZONTAL
+            stripRow.gravity = Gravity.CENTER_VERTICAL
+            addView(stripRow)
+        }
+        root.addView(stripScroll, LinearLayout.LayoutParams(-1, dp(context, 40)).apply { topMargin = dp(context, 6) })
+
+        // --- Collapsible Search Bar ---
+        searchBar.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 10f, ConsoleTheme.borderStrong, 1f)
+            setPadding(dp(context, 12), dp(context, 6), dp(context, 10), dp(context, 6))
+        }
+        searchBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 16, ConsoleTheme.accent))
+        searchInput.apply {
+            hint = "Filter games by title…"
+            setHintTextColor(ConsoleTheme.inkMuted)
+            setTextColor(ConsoleTheme.ink)
+            typeface = ConsoleTheme.medium()
+            textSize = 13.5f
+            background = null
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(context, 10), dp(context, 2), dp(context, 10), dp(context, 2))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    searchQuery = s?.toString().orEmpty().trim()
+                    selectedPos = 0
+                    applyFilter()
+                }
+            })
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                    hideKeyboard()
+                    true
+                } else false
+            }
+        }
+        searchBar.addView(searchInput, LinearLayout.LayoutParams(0, -2, 1f))
+        searchBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_close, 16, ConsoleTheme.inkSecondary).apply {
+            setOnClickListener {
+                searchInput.setText("")
+                toggleSearch(false)
+            }
+        })
+        root.addView(searchBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 6) })
+
+        // --- Content Area (Grid + Empty State) ---
+        val contentFrame = FrameLayout(context)
+        grid = GridView(context).apply {
+            numColumns = cols
+            horizontalSpacing = dp(context, 12)
+            verticalSpacing = dp(context, 12)
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            selector = ColorDrawable(Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(context, 2), dp(context, 8), dp(context, 2), dp(context, 10))
+            adapter = this@ConsoleShellView.adapter
+            setOnItemClickListener { _, _, position, _ ->
+                selectedPos = position
+                this@ConsoleShellView.adapter.notifyDataSetChanged()
+                launchSelected(fresh = false)
+            }
+            setOnItemLongClickListener { _, _, position, _ ->
+                selectedPos = position
+                this@ConsoleShellView.adapter.notifyDataSetChanged()
+                openActionSheet()
+                true
+            }
+        }
+        contentFrame.addView(grid, LayoutParams(-1, -1))
+
+        emptyBox.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 16f, ConsoleTheme.border, 1f)
+            setPadding(dp(context, 32), dp(context, 28), dp(context, 32), dp(context, 28))
+        }
+        emptyBox.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_folder, 38, ConsoleTheme.accent))
+        emptyTitle.apply {
+            text = "No games here yet"
+            styleTitle(17f)
+            setPadding(0, dp(context, 12), 0, dp(context, 4))
+        }
+        emptyBox.addView(emptyTitle)
+        emptySubtitle.apply {
+            text = "Choose your ROM folder to populate your library."
+            styleLabel(12f, ConsoleTheme.inkSecondary)
+            gravity = Gravity.CENTER
+        }
+        emptyBox.addView(emptySubtitle)
+        emptyBtn.apply {
+            text = "Choose ROM Folder"
+            styleBody(13f, ConsoleTheme.bg, bold = true)
+            background = ConsoleTheme.pillBg(context, ConsoleTheme.focusRing)
+            setPadding(dp(context, 18), dp(context, 9), dp(context, 18), dp(context, 9))
+            setOnClickListener { onPickRomFolder() }
+        }
+        emptyBox.addView(emptyBtn, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(context, 16) })
+        contentFrame.addView(emptyBox, LayoutParams(dp(context, 380), -2, Gravity.CENTER))
+
+        root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(context, 4) })
+
+        // --- Bottom SVG Legend Bar ---
+        val legend = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(context, 2), dp(context, 4), dp(context, 2), 0)
+        }
+        fun addHint(icon: Int, label: String) {
+            legend.addView(ConsoleTheme.iconView(context, icon, 17, ConsoleTheme.inkSecondary))
+            legend.addView(TextView(context).apply {
+                text = label
+                styleLabel(10.5f, ConsoleTheme.inkSecondary)
+                setPadding(dp(context, 5), 0, dp(context, 14), 0)
+            })
+        }
+        addHint(R.drawable.ic_btn_a, "Play")
+        addHint(R.drawable.ic_btn_x, "Options")
+        addHint(R.drawable.ic_btn_y, "Favorite")
+        addHint(R.drawable.ic_btn_l1, "Platform")
+        addHint(R.drawable.ic_btn_l2, "Search")
+        addHint(R.drawable.ic_btn_r2, "A–Z")
+        legend.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        addHint(R.drawable.ic_btn_start, "Menu")
+        root.addView(legend, LinearLayout.LayoutParams(-1, dp(context, 28)))
+
+        rebuildSections()
+        applyFilter()
+        updateClockAndWifi()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_TIME_TICK)
+        }
+        val sticky = context.registerReceiver(systemReceiver, filter)
+        if (sticky != null) updateBattery(sticky)
+        updateClockAndWifi()
+    }
+
+    override fun onDetachedFromWindow() {
+        runCatching { context.unregisterReceiver(systemReceiver) }
+        super.onDetachedFromWindow()
+    }
+
+    fun isSearchFocused(): Boolean = searchVisible && searchInput.hasFocus()
+    fun hasModalOpen(): Boolean = actionSheet != null || settingsOverlay != null || keyMapperOverlay != null
+
+    fun setHiddenSystems(keys: Set<String>) {
+        hiddenSystems.clear()
+        keys.forEach { hiddenSystems.add(it.lowercase(Locale.ROOT)) }
+        rebuildSections()
+        applyFilter()
+    }
+
+    fun setGames(entries: List<RomLibrary.IndexEntry>) {
+        allRoms = entries.sortedBy { it.displayTitle.ifBlank { it.title }.lowercase(Locale.ROOT) }
+        rebuildSections()
+        applyFilter()
+    }
+
+    fun loadAndroidAppsAsync() {
+        Thread({
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+            val selfPkg = context.packageName
+            val list = resolved
+                .filter { it.activityInfo.packageName != selfPkg }
+                .map {
+                    val pkg = it.activityInfo.packageName
+                    DisplayItem(
+                        id = "android://$pkg",
+                        title = it.loadLabel(pm).toString(),
+                        platform = ConsoleTheme.SECTION_APPS,
+                        isApp = true,
+                        packageName = pkg,
+                    )
+                }
+                .distinctBy { it.packageName }
+                .sortedBy { it.title.lowercase(Locale.ROOT) }
+            post {
+                androidApps = list
+                rebuildSections()
+                if (sections.getOrNull(activeSection) == ConsoleTheme.SECTION_APPS) {
+                    applyFilter()
+                }
+            }
+        }, "slot-ui-apps").start()
+    }
+
+    fun refreshState() {
+        favorites = ConsoleStore.loadFavorites(context.filesDir)
+        recents = ConsoleStore.loadRecents(context.filesDir)
+        rebuildSections()
+        applyFilter()
+    }
+
+    fun setScanProgress(done: Int, total: Int) {
+        if (done <= 0 && total <= 0) {
+            scanBadge.visibility = View.GONE
+            return
+        }
+        scanBadge.visibility = View.VISIBLE
+        scanBadge.text = if (total > 0) "Scanning $done/$total" else "Found $done…"
+    }
+
+    fun clearArtCache() {
+        artCache.clear()
+        adapter.notifyDataSetChanged()
+    }
+
+    fun shutdown() {
+        artCache.shutdown()
+    }
+
+    private fun rebuildSections() {
+        val currentKey = sections.getOrNull(activeSection)
+        val present = allRoms.map { it.platform }.toSet()
+        val list = ArrayList<String>()
+        if (recents.isNotEmpty()) list.add(ConsoleTheme.SECTION_RECENTS)
+        if (favorites.isNotEmpty()) list.add(ConsoleTheme.SECTION_FAVORITES)
+        list.add(ConsoleTheme.SECTION_ALL)
+        for (p in Systems.PLATFORMS) {
+            if (p in present && p.lowercase(Locale.ROOT) !in hiddenSystems) list.add(p)
+        }
+        if (androidApps.isNotEmpty()) list.add(ConsoleTheme.SECTION_APPS)
+        sections = list
+        activeSection = currentKey?.let { list.indexOf(it) }?.takeIf { it >= 0 } ?: 0
+        rebuildStrip()
+    }
+
+    private fun rebuildStrip() {
+        stripRow.removeAllViews()
+        sections.forEachIndexed { idx, key ->
+            val selected = idx == activeSection
+            val pill = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = ConsoleTheme.pillBg(
+                    context,
+                    if (selected) ConsoleTheme.focusRing else ConsoleTheme.surface,
+                    if (selected) ConsoleTheme.focusRing else ConsoleTheme.border,
+                    1f,
+                )
+                setPadding(dp(context, 12), dp(context, 6), dp(context, 13), dp(context, 6))
+                setOnClickListener {
+                    activeSection = idx
+                    selectedPos = 0
+                    haptic()
+                    rebuildStrip()
+                    applyFilter()
+                }
+            }
+            val contentColor = if (selected) ConsoleTheme.bg else ConsoleTheme.inkSecondary
+            pill.addView(ConsoleTheme.iconView(context, ConsoleTheme.platformIcon(key), 14, contentColor))
+            pill.addView(TextView(context).apply {
+                text = ConsoleTheme.platformShortName(key)
+                styleLabel(11.5f, contentColor)
+                setPadding(dp(context, 6), 0, 0, 0)
+            })
+            stripRow.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(context, 6) })
+            if (selected) {
+                post {
+                    stripScroll.smoothScrollTo((pill.left - dp(context, 48)).coerceAtLeast(0), 0)
+                }
+            }
+        }
+    }
+
+    private fun applyFilter() {
+        val sec = sections.getOrNull(activeSection) ?: ConsoleTheme.SECTION_ALL
+        sectionTitle.text = if (sec == ConsoleTheme.SECTION_ALL) "slot. Lite" else ConsoleTheme.platformDisplayName(sec)
+        val base: List<DisplayItem> = when (sec) {
+            ConsoleTheme.SECTION_APPS -> androidApps
+            ConsoleTheme.SECTION_RECENTS -> {
+                val romsByUri = allRoms.associateBy { it.uri }
+                val out = ArrayList<DisplayItem>()
+                for (r in recents) {
+                    val found = romsByUri[r] ?: allRoms.firstOrNull {
+                        it.filename.isNotEmpty() && r.endsWith(it.filename, ignoreCase = true)
+                    }
+                    if (found != null && found.platform.lowercase(Locale.ROOT) !in hiddenSystems) {
+                        out.add(toItem(found))
+                    }
+                }
+                out
+            }
+            ConsoleTheme.SECTION_FAVORITES -> allRoms
+                .filter { it.platform.lowercase(Locale.ROOT) !in hiddenSystems && ConsoleStore.isFavorite(favorites, it.uri) }
+                .map { toItem(it) }
+            ConsoleTheme.SECTION_ALL -> allRoms
+                .filter { it.platform.lowercase(Locale.ROOT) !in hiddenSystems }
+                .map { toItem(it) }
+            else -> allRoms.filter { it.platform == sec }.map { toItem(it) }
+        }
+        val q = searchQuery.lowercase(Locale.ROOT)
+        shownItems = if (q.isEmpty()) base else base.filter { it.title.lowercase(Locale.ROOT).contains(q) }
+        countPill.text = shownItems.size.toString()
+        selectedPos = selectedPos.coerceIn(0, (shownItems.size - 1).coerceAtLeast(0))
+
+        if (shownItems.isEmpty()) {
+            grid.visibility = View.GONE
+            emptyBox.visibility = View.VISIBLE
+            if (allRoms.isEmpty() && sec != ConsoleTheme.SECTION_APPS) {
+                emptyTitle.text = "No ROM folder selected"
+                emptySubtitle.text = "Choose your games folder to get started."
+                emptyBtn.visibility = View.VISIBLE
+            } else {
+                emptyTitle.text = if (q.isNotEmpty()) "No matches for \"$searchQuery\"" else "Nothing here yet"
+                emptySubtitle.text = if (q.isNotEmpty()) "Try clearing your search filter." else "Press L1 / R1 to switch platforms."
+                emptyBtn.visibility = View.GONE
+            }
+        } else {
+            emptyBox.visibility = View.GONE
+            grid.visibility = View.VISIBLE
+        }
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun toItem(entry: RomLibrary.IndexEntry): DisplayItem = DisplayItem(
+        id = entry.uri,
+        title = entry.displayTitle.ifBlank { entry.title }.ifBlank { entry.filename },
+        platform = entry.platform,
+        isApp = false,
+        rom = entry,
+    )
+
+    private fun updateBattery(intent: Intent) {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        if (level >= 0) {
+            val pct = (level * 100) / scale
+            battText.text = "$pct%"
+            val color = when {
+                charging -> ConsoleTheme.success
+                pct <= 15 -> ConsoleTheme.danger
+                else -> ConsoleTheme.inkSecondary
+            }
+            battIcon.setImageResource(if (charging) R.drawable.ic_ui_charging else R.drawable.ic_ui_battery)
+            battIcon.imageTintList = android.content.res.ColorStateList.valueOf(color)
+            battText.setTextColor(color)
+        }
+    }
+
+    private fun updateClockAndWifi() {
+        clockText.text = clockFmt.format(Date())
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val connected = cm?.activeNetwork?.let { net ->
+            cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        } == true
+        wifiIcon.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (connected) ConsoleTheme.inkSecondary else ConsoleTheme.inkMuted
+        )
+        wifiIcon.alpha = if (connected) 1f else 0.4f
+    }
+
+    private fun haptic() {
+        if (ConsoleStore.isHapticEnabled(context)) {
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    private fun toggleSearch(force: Boolean? = null) {
+        val next = force ?: !searchVisible
+        searchVisible = next
+        searchBar.visibility = if (next) View.VISIBLE else View.GONE
+        if (next) {
+            searchInput.requestFocus()
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        } else {
+            hideKeyboard()
+        }
+    }
+
+    private fun hideKeyboard() {
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(searchInput.windowToken, 0)
+        searchInput.clearFocus()
+    }
+
+    private fun jumpNextLetter() {
+        if (shownItems.isEmpty()) return
+        val cur = shownItems.getOrNull(selectedPos)?.title?.firstOrNull()?.uppercaseChar() ?: 'A'
+        val idx = shownItems.indexOfFirst { it.title.firstOrNull()?.uppercaseChar()?.let { c -> c > cur } == true }
+        selectedPos = if (idx >= 0) idx else 0
+        haptic()
+        adapter.notifyDataSetChanged()
+        grid.smoothScrollToPosition(selectedPos)
+    }
+
+    private fun launchSelected(fresh: Boolean) {
+        val item = shownItems.getOrNull(selectedPos) ?: run {
+            if (allRoms.isEmpty()) onPickRomFolder()
+            return
+        }
+        haptic()
+        if (item.isApp) {
+            item.packageName?.let { onLaunchApp(it) }
+        } else {
+            item.rom?.let { onLaunchRom(it, fresh) }
+        }
+    }
+
+    private fun toggleSelectedFavorite() {
+        val item = shownItems.getOrNull(selectedPos) ?: return
+        if (item.isApp) return
+        val added = ConsoleStore.toggleFavorite(context.filesDir, item.id)
+        favorites = ConsoleStore.loadFavorites(context.filesDir)
+        haptic()
+        rebuildSections()
+        applyFilter()
+        // Keep selection stable if not on Favorites tab
+        if (added && sections.getOrNull(activeSection) == ConsoleTheme.SECTION_FAVORITES) {
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun openActionSheet() {
+        val item = shownItems.getOrNull(selectedPos) ?: return
+        if (actionSheet != null) return
+        val sheet = GameActionSheet(
+            context = context,
+            title = item.title,
+            platform = item.platform,
+            isFavorite = ConsoleStore.isFavorite(favorites, item.id),
+            currentCore = Systems.row(item.platform)?.cores?.firstOrNull(),
+            onPlay = { fresh -> launchSelected(fresh) },
+            onToggleFavorite = {
+                val added = ConsoleStore.toggleFavorite(context.filesDir, item.id)
+                favorites = ConsoleStore.loadFavorites(context.filesDir)
+                rebuildSections()
+                applyFilter()
+                added
+            },
+            onSelectCore = if (item.isApp) null else { core -> onSelectCore(item.id, core) },
+            onHide = if (item.isApp) null else {
+                {
+                    onHideGame(item.id)
+                    allRoms = allRoms.filterNot { it.uri == item.id }
+                    applyFilter()
+                }
+            },
+            onClose = {
+                actionSheet?.let { removeView(it) }
+                actionSheet = null
+            },
+        )
+        actionSheet = sheet
+        addView(sheet, LayoutParams(-1, -1))
+    }
+
+    fun openSettings() {
+        if (settingsOverlay != null) return
+        val overlay = ConsoleSettingsOverlay(
+            context = context,
+            hiddenSystems = hiddenSystems,
+            versionName = versionName,
+            onPickRomFolder = onPickRomFolder,
+            onPickBiosFolder = onPickBiosFolder,
+            onRefreshLibrary = onRefreshLibrary,
+            onPickSaveFolder = onPickSaveFolder,
+            onPickStateFolder = onPickStateFolder,
+            onTogglePlatform = { key, hideNow ->
+                onTogglePlatform(key, hideNow)
+                rebuildSections()
+                applyFilter()
+            },
+            onOpenKeyMapper = { openKeyMapper() },
+            onClearArtCache = { clearArtCache() },
+            onCheckUpdates = onCheckUpdates,
+            onOpenRa = onOpenRa,
+            onSwitchToClassicUi = onSwitchToClassicUi,
+            onClose = {
+                settingsOverlay?.let { removeView(it) }
+                settingsOverlay = null
+            },
+        )
+        settingsOverlay = overlay
+        addView(overlay, LayoutParams(-1, -1))
+    }
+
+    fun openKeyMapper(initialScope: String = ConsoleKeyEngine.GLOBAL_SCOPE) {
+        if (keyMapperOverlay != null) return
+        val overlay = KeyMapperOverlay(
+            context = context,
+            keyEngine = keyEngine,
+            initialScope = initialScope,
+            onClose = {
+                keyMapperOverlay?.let { removeView(it) }
+                keyMapperOverlay = null
+            },
+        )
+        keyMapperOverlay = overlay
+        addView(overlay, LayoutParams(-1, -1))
+    }
+
+    /** Handle hardware/remapped directional and action inputs while browsing. */
+    fun handleKeyCode(keyCode: Int): Boolean {
+        if (keyMapperOverlay != null) return true // captured via keyEngine.captureListener
+        settingsOverlay?.let { return it.handleKey(keyCode) }
+        actionSheet?.let { return it.handleKey(keyCode) }
+
+        if (isSearchFocused()) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+                toggleSearch(false)
+                return true
+            }
+            return false
+        }
+
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> moveSelection(-1, 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> moveSelection(1, 0)
+            KeyEvent.KEYCODE_DPAD_UP -> moveSelection(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> moveSelection(0, 1)
+            else -> return false
+        }
+        return true
+    }
+
+    fun handleAction(action: ConsoleAction): Boolean {
+        if (keyMapperOverlay != null) return true
+        settingsOverlay?.let {
+            val code = when (action) {
+                ConsoleAction.CONFIRM -> KeyEvent.KEYCODE_BUTTON_A
+                ConsoleAction.BACK -> KeyEvent.KEYCODE_BUTTON_B
+                ConsoleAction.PREV_PLATFORM -> KeyEvent.KEYCODE_BUTTON_L1
+                ConsoleAction.NEXT_PLATFORM -> KeyEvent.KEYCODE_BUTTON_R1
+                ConsoleAction.MENU -> KeyEvent.KEYCODE_BUTTON_START
+                else -> return false
+            }
+            return it.handleKey(code)
+        }
+        actionSheet?.let {
+            val code = when (action) {
+                ConsoleAction.CONFIRM -> KeyEvent.KEYCODE_BUTTON_A
+                ConsoleAction.BACK, ConsoleAction.OPTIONS -> KeyEvent.KEYCODE_BUTTON_B
+                else -> return false
+            }
+            return it.handleKey(code)
+        }
+        when (action) {
+            ConsoleAction.CONFIRM -> launchSelected(fresh = false)
+            ConsoleAction.BACK -> if (searchVisible) toggleSearch(false) else return false
+            ConsoleAction.OPTIONS -> openActionSheet()
+            ConsoleAction.FAVORITE -> toggleSelectedFavorite()
+            ConsoleAction.PREV_PLATFORM -> if (sections.isNotEmpty()) {
+                activeSection = (activeSection - 1 + sections.size) % sections.size
+                selectedPos = 0
+                haptic()
+                rebuildStrip()
+                applyFilter()
+            }
+            ConsoleAction.NEXT_PLATFORM -> if (sections.isNotEmpty()) {
+                activeSection = (activeSection + 1) % sections.size
+                selectedPos = 0
+                haptic()
+                rebuildStrip()
+                applyFilter()
+            }
+            ConsoleAction.SEARCH -> toggleSearch()
+            ConsoleAction.LETTER_JUMP -> jumpNextLetter()
+            ConsoleAction.MENU -> openSettings()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun moveSelection(dx: Int, dy: Int) {
+        if (shownItems.isEmpty()) return
+        val next = (selectedPos + dx + dy * cols).coerceIn(0, shownItems.size - 1)
+        if (next != selectedPos) {
+            selectedPos = next
+            haptic()
+            adapter.notifyDataSetChanged()
+            grid.smoothScrollToPosition(selectedPos)
+        }
+    }
+
+    private inner class GridAdapter : BaseAdapter() {
+        override fun getCount(): Int = shownItems.size
+        override fun getItem(position: Int): DisplayItem = shownItems[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val holder: CardHolder
+            val card: LinearLayout
+            if (convertView == null) {
+                card = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 9))
+                }
+                val thumbFrame = FrameLayout(context).apply {
+                    background = ConsoleTheme.flatBox(context, ConsoleTheme.surfaceElevated, 9f)
+                    clipToOutline = true
+                }
+                val art = ImageView(context).apply {
+                    setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+                }
+                thumbFrame.addView(art, LayoutParams(-1, -1))
+                val favStar = ConsoleTheme.iconView(context, R.drawable.ic_ui_star, 15, ConsoleTheme.warning)
+                thumbFrame.addView(favStar, LayoutParams(dp(context, 15), dp(context, 15), Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(context, 6)
+                    rightMargin = dp(context, 6)
+                })
+                card.addView(thumbFrame, LinearLayout.LayoutParams(-1, dp(context, 110)))
+
+                val title = TextView(context).apply {
+                    styleBody(12.5f, ConsoleTheme.ink, bold = true)
+                    maxLines = 2
+                    minLines = 2
+                    setPadding(dp(context, 2), dp(context, 7), dp(context, 2), 0)
+                }
+                card.addView(title)
+
+                val tag = TextView(context).apply {
+                    styleLabel(10f, ConsoleTheme.inkMuted)
+                    setPadding(dp(context, 2), dp(context, 2), dp(context, 2), 0)
+                }
+                card.addView(tag)
+
+                holder = CardHolder(art, favStar, title, tag)
+                card.tag = holder
+            } else {
+                card = convertView as LinearLayout
+                holder = card.tag as CardHolder
+            }
+
+            val item = shownItems[position]
+            val focused = position == selectedPos && !hasModalOpen()
+            card.background = ConsoleTheme.cardBg(context, focused, 12f)
+            card.animate().cancel()
+            val targetScale = if (focused) 1.025f else 1f
+            if (card.scaleX != targetScale) {
+                card.animate().scaleX(targetScale).scaleY(targetScale).setDuration(90L).start()
+            }
+            holder.title.text = item.title
+            holder.title.setTextColor(if (focused) ConsoleTheme.ink else Color.rgb(0xD8, 0xDF, 0xEA))
+            val accent = ConsoleTheme.platformAccent(item.platform)
+            holder.tag.text = ConsoleTheme.platformShortName(item.platform)
+            holder.tag.setTextColor(if (focused) accent else ConsoleTheme.inkMuted)
+            holder.favStar.visibility = if (!item.isApp && ConsoleStore.isFavorite(favorites, item.id)) View.VISIBLE else View.GONE
+            artCache.bind(holder.art, item.id, item.platform, accent)
+            return card
+        }
+    }
+
+    private class CardHolder(
+        val art: ImageView,
+        val favStar: ImageView,
+        val title: TextView,
+        val tag: TextView,
+    )
+}

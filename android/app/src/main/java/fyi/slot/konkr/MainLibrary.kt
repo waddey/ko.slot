@@ -412,7 +412,7 @@ internal fun MainActivity.publishPendingLibraryIfIdle() {
         libraryRefreshIndicator.hide()
         return
     }
-    if (!resumed || !nativeCanRefreshLibrary()) return
+    if (!resumed || !(nativeCanRefreshLibrary() || (modernUiActive && !glGameSessionActive))) return
     if (next.silent && (next.json.length to next.json.hashCode()) == lastPublishedIndex) {
         pendingLibraryIndex = null
         SlotLog.i(TAG, "RomM: shelf already shows these games")
@@ -449,6 +449,12 @@ internal fun MainActivity.publishPendingLibraryIfIdle() {
     }
     shelfCarts = count
     nativeSetShelfStatus(if (count == 0) shelfEmpty else shelfNone)
+    if (modernUiActive) {
+        runCatching { RomLibrary.indexEntries(next.json) }.getOrNull()?.let { entries ->
+            consoleShell?.setGames(entries)
+            consoleShell?.setScanProgress(0, 0)
+        }
+    }
     // Index persistence and RA diagnostics remain on background workers.
     scanner.execute {
         if (scanSerial.get() != next.serial) return@execute
@@ -501,6 +507,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
             runOnUiThread {
                 if (!isDestroyed && scanSerial.get() == serial) {
                     nativeSetScanProgress(done, total)
+                    consoleShell?.setScanProgress(done, total)
                     if (inRail) libraryRefreshIndicator.showScan(done, total)
                 }
             }

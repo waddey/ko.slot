@@ -10,7 +10,7 @@ use crate::link::multiplayer::Role;
 use slot_store::{atomic_write, Core, Platform, StateEntry, StateRing, stamp_now, format_stamp, RING_MAX};
 use crate::thumb;
 use crate::retroarch_state;
-use crate::rewind::{RewindThread, REWIND_BYTES};
+use crate::rewind::{RewindThread, REWIND_BYTES, REWIND_BYTES_LOW_RAM};
 use crate::battery_writer::{BatterySnapshot, BatteryWriter};
 use std::path::{Path, PathBuf};
 use std::io::{Read, Seek, SeekFrom};

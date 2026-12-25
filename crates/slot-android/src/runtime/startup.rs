@@ -12,15 +12,19 @@ impl Engine {
         // the KONKR's 3:2). Text, glyphs and vector art are drawn for the
         // panel, not stretched. Set both before the first face is built.
         slot_gfx::set_canvas_for_panel(size);
-        // Cap density at 4/3 (KONKR density) so 960p/1080p 3 GiB handhelds don't
-        // allocate 2.25x-4x more texture/OnceLock memory across the whole UI.
-        slot_ui::density::set_scale((size.1 as f32 / OUT_H as f32).min(4.0 / 3.0));
-        // The slot bars and bezels decode on worker threads while GL starts.
-        let start_pixels = start_pixels();
+        let auto_tier = auto_low_ram_tier();
+        let ram_mb = device_ram_kb().map_or(0, |kb| kb / 1024);
+        crate::log_info(&format!(
+            "RAM check: {} MiB (android_low_ram={}) -> auto low-RAM tier {}",
+            ram_mb,
+            ANDROID_LOW_RAM.load(Ordering::Acquire),
+            auto_tier,
+        ));
         let device = crate::settings::Device {
             konkr: is_konkr(),
             retroid_pocket_classic: RPC_DEFAULT_RESPONSIVE.load(Ordering::Acquire),
             three_two: crate::settings::Device::is_three_two(size),
+            low_ram: auto_tier > 0,
         };
         // The player's themes before the settings, which may name one.
         let theme_root = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(root, _)| root.clone());
@@ -34,6 +38,19 @@ impl Engine {
         settings.bezels_3_2_2_by_room(size);
         crate::settings::CoreExtras::store(&settings);
         ANDROID_OPTIONS.store(crate::settings::android_options(&settings, slot_cap_device(), slot_cap_centre()), Ordering::Release);
+        LOW_RAM_OPTIONS.store(settings.packed_low_ram_options(auto_tier), Ordering::Release);
+        crate::cart_disk_cache::set_compact(settings.effective_compact_labels(auto_tier));
+        let raw_scale = size.1 as f32 / OUT_H as f32;
+        let density_scale = match settings.effective_low_ram_tier(auto_tier) {
+            0 => raw_scale,
+            2 => 1.0,
+            _ => raw_scale.min(4.0 / 3.0),
+        };
+        slot_ui::density::set_scale(density_scale);
+        let active_bar_theme = settings.appearance.bar_theme();
+        let active_light = settings.appearance.def().light;
+        // Decode only the active slot bar and console bar theme off the GL thread.
+        let start_pixels = start_pixels(active_bar_theme, active_light);
         // General's wallpaper too (a blur takes a moment): Default's mosaic
         // follows the shelf on screen, not known yet, and is made once the
         // engine is (with_shelf_wallpapers).
@@ -42,7 +59,8 @@ impl Engine {
         let general_wallpaper = {
             let (root, pick, look) = (visuals_root.clone(), settings.wallpaper.clone(), settings.wallpaper_look);
             let theme = settings.appearance.def();
-            let make = move || wallpaper_pixels(root.as_deref(), &pick, look, None, theme);
+            let skip = KOTLIN_UI_MODE.load(Ordering::Acquire);
+            let make = move || if skip { (None, false) } else { wallpaper_pixels(root.as_deref(), &pick, look, None, theme) };
             std::thread::Builder::new().name("slot-wallpaper-start".into()).spawn(make.clone())
                 .map_err(|_| make)
         };
@@ -77,39 +95,31 @@ impl Engine {
         steps.mark("wallpaper upload");
         let (pictures, made) = start_pixels.join().unwrap_or_else(|_| {
             crate::log_warn("start pictures decoded on the GL thread (a worker failed)");
-            (StartJob::all().iter().map(StartJob::make).collect(), StartMade::default())
+            (StartJob::all(active_bar_theme, active_light).iter().map(StartJob::make).collect(), StartMade::default())
         });
         steps.mark("start pictures");
         crate::log_info(&format!("Start pictures: {} from the cache, {} made, ready {} ms after the start",
             made.cached, made.made, made.ready_ms));
         let mut pixels = pictures.into_iter();
         let mut next = || pixels.next().expect("every start picture decoded");
-        // Both official themes are cached once. Toggling doesn't allocate
-        // textures on the GL thread or shift the original Slot animation.
-        let slot_dark_faces = (upload_start_picture(&mut gpu, next()), upload_start_picture(&mut gpu, next()));
-        let slot_light_faces = (upload_start_picture(&mut gpu, next()), upload_start_picture(&mut gpu, next()));
-        let footer_inked_dark_at_start = settings.appearance.def().light;
-        // The console bars of the theme on screen now; the other two themes'
-        // (two thirds of them) go to the GPU after the first frames, a few
-        // at a time (3.3.2: faster start). Their textures exist already.
-        let bar_theme = settings.appearance.bar_theme();
-        let mut pending_bars = Vec::new();
-        let home_slot_themes = [0usize, 1, 2].map(|theme| [(); slot_ui::bitmaps::CONSOLE_SLOTS].map(|_| {
-            let mut one = |gpu: &mut Compositor| {
-                let picture = next();
-                if theme == bar_theme { return upload_start_picture(gpu, picture); }
-                let tex = gpu.create_texture(1, 1, &[0; 4]);
-                pending_bars.push((tex, picture));
-                tex
-            };
-            (one(&mut gpu), one(&mut gpu))
-        }));
+        let active_slot_pair = (upload_start_picture(&mut gpu, next()), upload_start_picture(&mut gpu, next()));
+        let (slot_dark_faces, slot_light_faces) = if active_light {
+            (None, Some(active_slot_pair))
+        } else {
+            (Some(active_slot_pair), None)
+        };
+        let footer_inked_dark_at_start = active_light;
+        // Load only the active theme's console bars; other themes build lazily on switch.
+        let active_home_bars = [(); slot_ui::bitmaps::CONSOLE_SLOTS]
+            .map(|_| (upload_start_picture(&mut gpu, next()), upload_start_picture(&mut gpu, next())));
+        let mut home_slot_themes: [Option<[(slot_gfx::TexId, slot_gfx::TexId); slot_ui::bitmaps::CONSOLE_SLOTS]>; slot_ui::bitmaps::BAR_THEMES] = [None; slot_ui::bitmaps::BAR_THEMES];
+        home_slot_themes[active_bar_theme] = Some(active_home_bars);
         steps.mark("slot bars");
-        let home_slot_faces = home_slot_themes[settings.appearance.bar_theme()];
+        let home_slot_faces = active_home_bars;
         // The home consoles' bars are open recesses like the GB/GBA bar
         // (Siham 2026-11-02): no flap or doors close them any more.
         let home_closers: [Option<slot_ui::SlotCloser>; 4] = [None; 4];
-        let slot_faces = Some(if settings.appearance.def().light { slot_light_faces } else { slot_dark_faces });
+        let slot_faces = Some(active_slot_pair);
         // Official 720x480 GB/GBC screen bezels, sampled once for KONKR.
         let gb_bezel_tex = upload_start_picture(&mut gpu, next());
         let gbc_bezel_tex = upload_start_picture(&mut gpu, next());
@@ -468,9 +478,9 @@ impl Engine {
         // All themes stay preloaded. Pack only the static CPU recovery copies
         // after startup uploads, not on the GL thread or for live cart faces.
         if let Some(tex) = wallpaper_texture { gpu.pack_static_recovery(tex); }
-        for (back, front) in std::iter::once(slot_dark_faces)
-            .chain(std::iter::once(slot_light_faces))
-            .chain(home_slot_themes.iter().flatten().copied()) {
+        for (back, front) in slot_dark_faces.into_iter()
+            .chain(slot_light_faces)
+            .chain(home_slot_themes.iter().flatten().flatten().copied()) {
             gpu.pack_static_recovery(back);
             gpu.pack_static_recovery(front);
         }
@@ -608,6 +618,7 @@ impl Engine {
             rewind_held: false,
             rewind_accum: 0.0,
             awaiting_game: false,
+            direct_play: false,
             android_handed: false,
             android_powering: false,
             android_back_at: None,
@@ -676,7 +687,6 @@ impl Engine {
             slot_dark_faces,
             home_slot_faces,
             home_slot_themes,
-            pending_bars,
             footer_inked_dark: footer_inked_dark_at_start,
             home_closers,
             slot_light_faces,
@@ -845,15 +855,50 @@ impl Engine {
         self
     }
 
-    /// Up to `limit` of the other bar themes' console bars to the GPU.
-    pub(super) fn upload_pending_bars(&mut self, limit: usize) {
-        for (tex, picture) in self.pending_bars.drain(..limit.min(self.pending_bars.len())) {
-            match picture {
-                StartPicture::Texture(rgba, w, h) => self.gpu.update_texture(tex, w, h, &rgba),
-                StartPicture::Face(face) => self.gpu.update_face(tex, &face),
-            }
-            self.gpu.pack_static_recovery(tex);
+    /// Lazily builds and uploads the slot bar pair for `light` if not yet loaded.
+    pub(super) fn ensure_slot_pair(&mut self, light: bool) -> (slot_gfx::TexId, slot_gfx::TexId) {
+        let slot = if light { &self.slot_light_faces } else { &self.slot_dark_faces };
+        if let Some(pair) = *slot {
+            return pair;
         }
+        let scale = slot_ui::density::scale();
+        let cache = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+            .map(|(root, _)| crate::cart_disk_cache::DiskCache::at(root.join("Cache").join("start-pictures")));
+        let cached = std::sync::atomic::AtomicUsize::new(0);
+        let (back_png, front_png) = slot_ui::bitmaps::slot_bar_png(light);
+        let back = upload_start_picture(&mut self.gpu, StartJob::Band(back_png).make_cached(cache.as_ref(), scale, &cached));
+        let front = upload_start_picture(&mut self.gpu, StartJob::Band(front_png).make_cached(cache.as_ref(), scale, &cached));
+        self.gpu.pack_static_recovery(back);
+        self.gpu.pack_static_recovery(front);
+        if light { self.slot_light_faces = Some((back, front)); }
+        else { self.slot_dark_faces = Some((back, front)); }
+        (back, front)
+    }
+
+    /// Lazily builds and uploads all console bars for `bar_theme` if not yet loaded.
+    pub(super) fn ensure_home_slot_theme(&mut self, bar_theme: usize) -> [(slot_gfx::TexId, slot_gfx::TexId); slot_ui::bitmaps::CONSOLE_SLOTS] {
+        if let Some(bars) = self.home_slot_themes[bar_theme] {
+            return bars;
+        }
+        let scale = slot_ui::density::scale();
+        let cache = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+            .map(|(root, _)| crate::cart_disk_cache::DiskCache::at(root.join("Cache").join("start-pictures")));
+        let cached = std::sync::atomic::AtomicUsize::new(0);
+        let mut idx = 0usize;
+        let bars = [(); slot_ui::bitmaps::CONSOLE_SLOTS].map(|_| {
+            let family = idx;
+            idx += 1;
+            let (back_png, front_png) = slot_ui::bitmaps::home_slot_png(family, bar_theme);
+            let back = upload_start_picture(&mut self.gpu,
+                StartJob::ConsoleBand(back_png, family, false).make_cached(cache.as_ref(), scale, &cached));
+            let front = upload_start_picture(&mut self.gpu,
+                StartJob::ConsoleBand(front_png, family, true).make_cached(cache.as_ref(), scale, &cached));
+            self.gpu.pack_static_recovery(back);
+            self.gpu.pack_static_recovery(front);
+            (back, front)
+        });
+        self.home_slot_themes[bar_theme] = Some(bars);
+        bars
     }
 }
 
@@ -867,18 +912,14 @@ pub(super) enum StartJob { Band(&'static [u8]), ConsoleBand(&'static [u8],usize,
 pub(super) enum StartPicture { Texture(Vec<u8>, u32, u32), Face(slot_ui::CartFace) }
 
 impl StartJob {
-    fn all() -> Vec<StartJob> {
+    fn all(bar_theme: usize, light: bool) -> Vec<StartJob> {
         use slot_ui::bitmaps::{home_slot_png, slot_bar_png};
         let mut jobs = Vec::new();
-        for light in [false, true] {
-            let (back, front) = slot_bar_png(light);
-            jobs.extend([StartJob::Band(back), StartJob::Band(front)]);
-        }
-        for theme in 0..3 {
-            for family in 0..slot_ui::bitmaps::CONSOLE_SLOTS {
-                let (back, front) = home_slot_png(family, theme);
-                jobs.extend([StartJob::ConsoleBand(back,family,false), StartJob::ConsoleBand(front,family,true)]);
-            }
+        let (back, front) = slot_bar_png(light);
+        jobs.extend([StartJob::Band(back), StartJob::Band(front)]);
+        for family in 0..slot_ui::bitmaps::CONSOLE_SLOTS {
+            let (back, front) = home_slot_png(family, bar_theme);
+            jobs.extend([StartJob::ConsoleBand(back,family,false), StartJob::ConsoleBand(front,family,true)]);
         }
         jobs.extend([StartJob::Bezel(false), StartJob::Bezel(true)]);
         jobs.extend([StartJob::Shadow(None), StartJob::Shadow(Some(GbShell::Notched)),
@@ -991,15 +1032,15 @@ pub(super) fn upload_start_picture(gpu: &mut Compositor, picture: StartPicture) 
     }
 }
 
-/// Makes StartJob::all() on up to four threads; joined once GL is up.
-pub(super) fn start_pixels() -> std::thread::JoinHandle<(Vec<StartPicture>, StartMade)> {
+/// Makes StartJob::all(bar_theme, light) on up to four threads; joined once GL is up.
+pub(super) fn start_pixels(bar_theme: usize, light: bool) -> std::thread::JoinHandle<(Vec<StartPicture>, StartMade)> {
     let scale = slot_ui::density::scale();
     let cache = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
         .map(|(root, _)| crate::cart_disk_cache::DiskCache::at(root.join("Cache").join("start-pictures")));
     let started = Instant::now();
     std::thread::spawn(move || {
         let cache = cache.as_ref();
-        let jobs = StartJob::all();
+        let jobs = StartJob::all(bar_theme, light);
         let cached = std::sync::atomic::AtomicUsize::new(0);
         let n = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
         let mut out: Vec<Option<StartPicture>> = (0..jobs.len()).map(|_| None).collect();
@@ -1034,7 +1075,7 @@ mod start_picture_tests {
         let cache = crate::cart_disk_cache::DiskCache::at(dir.clone());
         let scale = 640.0 / 480.0;
         slot_ui::density::with_scale(scale, || {
-            for (i, job) in StartJob::all().into_iter().enumerate() {
+            for (i, job) in StartJob::all(0, false).into_iter().enumerate() {
                 let key = job.cache_key_for(scale, Some("test")).expect("every start picture has a key");
                 let made = job.make();
                 let (rgba, w, h) = match &made {

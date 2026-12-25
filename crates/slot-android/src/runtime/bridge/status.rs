@@ -132,3 +132,24 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetTaskPill(
 pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetStatusIconsWidth(
     _env: *mut c_void, _this: *mut c_void, width: jint,
 ) { STATUS_ICONS_W.store(width.clamp(0, 400) as u32, Ordering::Release); }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetLowRam(
+    _env: JNIEnv<'_>, _this: JObject<'_>, low_ram: jboolean,
+) {
+    ANDROID_LOW_RAM.store(low_ram != 0, Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLowRamOptions(
+    _env: *mut c_void, _this: *mut c_void,
+) -> jint {
+    LOW_RAM_OPTIONS.load(Ordering::Acquire) as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetKotlinUi(
+    _env: JNIEnv<'_>, _this: JObject<'_>, enabled: jboolean,
+) {
+    KOTLIN_UI_MODE.store(enabled != 0, Ordering::Release);
+}

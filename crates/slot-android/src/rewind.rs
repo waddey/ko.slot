@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
 pub const REWIND_BYTES: usize = 20 * 1024 * 1024;
+pub const REWIND_BYTES_LOW_RAM: usize = 8 * 1024 * 1024;
 
 pub struct Rewind {
     budget: usize,

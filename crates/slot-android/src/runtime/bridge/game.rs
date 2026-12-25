@@ -256,6 +256,18 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExitGame(
 ) { push(Input::Exit); }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLaunchDirect(
+    mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>, fresh: jboolean,
+) {
+    if let Ok(uri) = env.get_string(&uri) {
+        push(Input::DirectLaunch {
+            uri: uri.to_string_lossy().into_owned(),
+            fresh: fresh != 0,
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLidCover(
     _env: *mut c_void, _this: *mut c_void, closed: jboolean,
 ) { push(Input::LidCover(closed != 0, false)); }

@@ -197,7 +197,8 @@ class SlotModeService : AccessibilityService() {
     private fun isSlotKey(event: KeyEvent): Boolean = when (event.keyCode) {
         KeyEvent.KEYCODE_BUTTON_MODE -> true
         KeyEvent.KEYCODE_BACK -> RgRotate.middleKey(event.keyCode, event) || retroidKey(event)
-        else -> false
+        else -> LowRamPrefs.extraKeysMode != LowRamPrefs.EXTRA_KEYS_OFF &&
+            LowRamPrefs.isAyaneoExtraKey(event.keyCode, event)
     }
 
     /** BACK from a Retroid's built-in controller (MainInput.isRetroidSlotKey). */

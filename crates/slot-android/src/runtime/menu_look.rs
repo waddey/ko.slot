@@ -542,7 +542,7 @@ mod render {
             assert!(engine.menu_held.is_none());
         }
         // Refresh Library opens nothing: back to the shelf, where its scan shows.
-        engine.overlay = ShelfOverlay::Library { row: 5 };
+        engine.overlay = ShelfOverlay::Library { row: LIBRARY_REFRESH_ROW };
         engine.handle(Input::Key(96, true));
         assert_eq!(engine.overlay, ShelfOverlay::None);
         assert!(!engine.external_pending);

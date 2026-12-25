@@ -1,0 +1,29 @@
+# Flat: matte flat dark slate surfaces with no mosaic pattern or gradients.
+
+name = "Flat"
+order = 5
+bars = "dark"
+pages = "colours"
+
+colours = { ground = "#181a1f", pill = "#2a2f3a", shelf = "#14161a" }
+
+# Each shelf's Default wallpaper: ground == line produces a pure flat surface.
+shelves.GBA = { ground = "#14161a", line = "#14161a" }
+shelves.GB = { ground = "#14161a", line = "#14161a" }
+shelves.GBC = { ground = "#14161a", line = "#14161a" }
+shelves.NES = { ground = "#14161a", line = "#14161a" }
+shelves.SNES = { ground = "#14161a", line = "#14161a" }
+shelves.MD = { ground = "#14161a", line = "#14161a" }
+shelves.SMS = { ground = "#14161a", line = "#14161a" }
+shelves.GG = { ground = "#14161a", line = "#14161a" }
+shelves.NGP = { ground = "#14161a", line = "#14161a" }
+shelves.WS = { ground = "#14161a", line = "#14161a" }
+shelves.LYNX = { ground = "#14161a", line = "#14161a" }
+shelves.POKEMINI = { ground = "#14161a", line = "#14161a" }
+shelves.PICO8 = { ground = "#14161a", line = "#14161a" }
+shelves.NEOGEO = { ground = "#14161a", line = "#14161a" }
+shelves.PCE = { ground = "#14161a", line = "#14161a" }
+shelves.ANDROID = { ground = "#14161a", line = "#14161a" }
+shelves.Recents = { ground = "#14161a", line = "#14161a" }
+shelves.Favorites = { ground = "#14161a", line = "#14161a" }
+shelves.GBAV = { ground = "#14161a", line = "#14161a" }

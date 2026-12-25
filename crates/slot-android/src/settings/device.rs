@@ -31,6 +31,9 @@ pub(super) struct DeviceSettings {
     rotate_animations: bool,
     #[serde(default = "super::rotate_game_info_default")] rotate_game_info: u8,
     touchscreen: bool,
+    #[serde(default)] low_ram_mode: u8,
+    #[serde(default)] compact_labels: u8,
+    #[serde(default)] extra_keys_mode: u8,
 }
 
 impl DeviceSettings {
@@ -49,6 +52,9 @@ impl DeviceSettings {
             rotate_dim: s.rotate_dim, rotate_sleep: s.rotate_sleep,
             rotate_animations: s.rotate_animations, rotate_game_info: s.rotate_game_info,
             touchscreen: s.touchscreen,
+            low_ram_mode: s.low_ram_mode,
+            compact_labels: s.compact_labels,
+            extra_keys_mode: s.extra_keys_mode,
         }
     }
     pub(super) fn load(dir: &Path) -> Option<Self> {
@@ -84,13 +90,15 @@ pub struct Device {
     /// A 3:2 panel (the KONKR's and others): NES, SNES and Mega Drive start
     /// at Original Ratio there, with no overlay (Siham, 2026-11-04).
     pub three_two: bool,
+    /// Low-RAM handheld (Android isLowRamDevice or MemTotal <= 3.5 GiB).
+    pub low_ram: bool,
 }
 
 impl Device {
     #[cfg(test)]
-    pub const KONKR: Device = Device { konkr: true, retroid_pocket_classic: false, three_two: true };
+    pub const KONKR: Device = Device { konkr: true, retroid_pocket_classic: false, three_two: true, low_ram: false };
     #[cfg(test)]
-    pub const RPC: Device = Device { konkr: false, retroid_pocket_classic: true, three_two: false };
+    pub const RPC: Device = Device { konkr: false, retroid_pocket_classic: true, three_two: false, low_ram: false };
     /// Whether a panel is 3:2, within 1%.
     pub fn is_three_two(panel: (u32, u32)) -> bool {
         let a = panel.0.max(1) as f32 / panel.1.max(1) as f32;

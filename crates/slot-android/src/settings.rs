@@ -191,6 +191,15 @@ pub struct Settings {
     pub cart_shadow: u8,
     /// Touch on the shelf (runtime/touch.rs): on by default (Siham 2026-11-17).
     pub touchscreen: bool,
+    /// Low-RAM Mode: 0 = Auto, 1 = Balanced (4/3), 2 = Ultra (1.0x), 3 = Off.
+    #[serde(default)]
+    pub low_ram_mode: u8,
+    /// Compact Labels: 0 = Auto, 1 = On, 2 = Off.
+    #[serde(default)]
+    pub compact_labels: u8,
+    /// Extra Keys (753/754 on Ayaneo Pocket Air Mini): 0 = Slot Cap, 1 = Eject, 2 = Off.
+    #[serde(default)]
+    pub extra_keys_mode: u8,
     /// Pokemon mini's LCD Filter, PokeMini's own: Dot Matrix, Scanlines,
     /// None (Siham 2026-11-21). Taken at the game's next start.
     #[serde(default)]
@@ -471,7 +480,8 @@ impl Default for Settings {
             lcd_effect_ws: LcdEffect::Off, lcd_effect_lynx: LcdEffect::Off,
             dither_blend_md: false,
             shader_gbav: Shader::Lcd3x, upscaler_gbav: Upscaler::Fsr,
-            colour_correction_gbav: false, gbav_fsr: false }
+            colour_correction_gbav: false, gbav_fsr: false,
+            low_ram_mode: 0, compact_labels: 0, extra_keys_mode: 0 }
     }
 }
 impl Settings {
@@ -531,7 +541,34 @@ impl Settings {
         let mut defaults = Self::first_install_defaults();
         defaults.responsive_loop = !device.konkr;
         if device.three_two { defaults.home_bezels_off(); }
+        if device.low_ram { defaults.rewind = false; }
         defaults
+    }
+
+    /// Effective low-RAM tier: purely automatic from RAM detection
+    /// (0 = Full, 1 = Balanced 4/3x, 2 = Ultra 1.0x).
+    pub fn effective_low_ram_tier(&self, auto_tier: u8) -> u8 {
+        auto_tier.min(2)
+    }
+
+    /// Effective compact label setting (480px / 1.5x when true).
+    pub fn effective_compact_labels(&self, auto_tier: u8) -> bool {
+        match self.compact_labels {
+            1 => true,
+            2 => false,
+            _ => auto_tier > 0,
+        }
+    }
+
+    /// Packed bitfield exposed to Kotlin via nativeLowRamOptions():
+    /// bits 0..=1: effective low-RAM tier (0/1/2)
+    /// bit  2:     compact labels (1=on, 0=off)
+    /// bits 3..=4: extra keys mode (0=Slot Cap, 1=Eject, 2=Off)
+    pub fn packed_low_ram_options(&self, auto_tier: u8) -> u32 {
+        let tier = u32::from(self.effective_low_ram_tier(auto_tier) & 3);
+        let compact = u32::from(self.effective_compact_labels(auto_tier)) << 2;
+        let extra = u32::from(self.extra_keys_mode.min(2)) << 3;
+        tier | compact | extra
     }
     /// NES, SNES and Mega Drive without an overlay.
     fn home_bezels_off(&mut self) {

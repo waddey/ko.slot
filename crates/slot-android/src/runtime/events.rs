@@ -358,7 +358,8 @@ impl Engine {
         self.pending_game = None; self.screen_ready = None;
         // Preserve the final video texture for the original 160ms CRT
         // power-off before the mechanical 450ms cartridge ejection.
-        if self.game.is_some() {
+        let was_direct = self.direct_play;
+        if self.game.is_some() && !was_direct {
             // The game's start notice leaves now, not once Android
             // sees the shelf again: it reappeared there (beta16.1).
             self.ra_popup.dismiss_launch();
@@ -368,9 +369,16 @@ impl Engine {
             // The next input is most likely a scroll: keep the shelf
             // at full rate (no 4 Hz idle) for 3.2 s after the eject.
             self.last_cart_navigation = Instant::now();
+        } else if was_direct {
+            self.ra_popup.dismiss_launch();
+            self.exiting_screen = false;
+            self.eject_hold_remaining = 0.0;
+            self.progress = 0.0;
+            self.eject_sound_armed = false;
+            self.direct_play = false;
         }
         // The reversed cart animation will emit the original eject sound.
-        if self.progress > 0.0 || self.inserted { self.eject_sound_armed = true; }
+        if !was_direct && (self.progress > 0.0 || self.inserted) { self.eject_sound_armed = true; }
         if let Some(session) = self.game.take() {
             // A durable checkpoint was verified BEFORE taking/drop-
             // ping the session. Never report a false success from a

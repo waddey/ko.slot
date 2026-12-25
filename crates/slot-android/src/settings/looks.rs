@@ -154,6 +154,7 @@ impl Appearance {
     pub const OLED: Self = Self("oled");
     pub const LIGHT: Self = Self("light");
     pub const ORIGINAL: Self = Self("original");
+    pub const FLAT: Self = Self("flat");
     /// The themes every version knows; save writes the others as Dark, plus
     /// their own key, so an older version keeps every other setting.
     pub(super) const EVERY_VERSION_KNOWS: [Self; 3] = [Self::DARK, Self::LIGHT, Self::ORIGINAL];
