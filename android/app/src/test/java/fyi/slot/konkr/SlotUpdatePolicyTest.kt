@@ -86,12 +86,14 @@ class SlotUpdatePolicyTest {
     @Test fun onlyThisRepositoryIsAccepted() {
         assertFalse(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-android/releases/tag/v1.3.6"))
         assertFalse(SlotUpdatePolicy.releasePage("https://github.com/Baggio94/slot-for-kpa/releases/tag/konkr-v1.3.5"))
-        assertTrue(SlotUpdatePolicy.releasePage("https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram.2"))
-        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/waddey/slot-for-android-lowramx/releases/tag/v3.4.0-lowram.2"))
-        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/someone/slot-for-android-lowram/releases/tag/v3.4.0-lowram.2"))
+        assertTrue(SlotUpdatePolicy.releasePage("https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern"))
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/waddey/ko.slotx/releases/tag/v4.3.1-modern"))
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/someone/ko.slot/releases/tag/v4.3.1-modern"))
+        assertFalse(SlotUpdatePolicy.releasePage("https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram.2"))
         assertFalse(SlotUpdatePolicy.assetPath("/Baggio94/slot-for-android/releases/download/v1.3.6/a.apk"))
-        assertTrue(SlotUpdatePolicy.assetPath("/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram.2/a.apk"))
-        assertFalse(SlotUpdatePolicy.assetPath("/waddey/slot-for-android-lowram/archive/v3.4.0-lowram.2.zip"))
+        assertTrue(SlotUpdatePolicy.assetPath("/waddey/ko.slot/releases/download/v4.3.1-modern/a.apk"))
+        assertFalse(SlotUpdatePolicy.assetPath("/waddey/ko.slot/archive/v4.3.1-modern.zip"))
+        assertFalse(SlotUpdatePolicy.assetPath("/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram.2/a.apk"))
     }
 
     @Test fun releaseTagsNameTheirVersion() {
@@ -109,6 +111,7 @@ class SlotUpdatePolicyTest {
         assertEquals(1, SlotUpdatePolicy.apkRank("slot-for-android-4.3.0-modern-arm64.apk", "4.3.0-modern"))
         assertTrue(SlotUpdatePolicy.eligible("4.3.0-modern", "4.3.1-modern", false))
         assertEquals(1, SlotUpdatePolicy.apkRank("slot-for-android-4.3.1-modern-arm64.apk", "4.3.1-modern"))
+        assertEquals(1, SlotUpdatePolicy.apkRank("ko-slot-4.3.1-modern-arm64.apk", "4.3.1-modern"))
         assertNull(SlotUpdatePolicy.tagVersion("1.3.6"))
         assertNull(SlotUpdatePolicy.tagVersion("konkr-1.3.6"))
         assertNull(SlotUpdatePolicy.tagVersion("other-v1.3.6"))

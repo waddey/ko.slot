@@ -53,9 +53,9 @@ internal object SlotUpdatePolicy {
         return false
     }
 
-    /** Releases are tagged vX.Y.Z[-suffix] on waddey/slot-for-android-lowram. */
+    /** Releases are tagged vX.Y.Z[-suffix] on waddey/ko.slot. */
     private const val OWNER = "waddey"
-    private const val REPO = "slot-for-android-lowram"
+    private const val REPO = "ko.slot"
     private val TAG = Regex("""^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$""")
 
     fun releasePage(url: String): Boolean =
