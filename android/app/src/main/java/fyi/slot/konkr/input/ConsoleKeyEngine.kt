@@ -168,6 +168,7 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
     companion object {
         const val KEYMAP_FILE = "console_keymap.json"
         const val GLOBAL_SCOPE = "GLOBAL"
+        const val ALL_CONSOLES_SCOPE = "ALL_CONSOLES"
         private const val PRESS_THRESHOLD = 0.42f
         private const val RELEASE_THRESHOLD = 0.24f
 
@@ -323,6 +324,30 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
         }
     }
 
+    fun applyNintendoPreset(scope: String) {
+        if (scope == GLOBAL_SCOPE) {
+            setGlobalPrimary(ConsoleAction.CONFIRM, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A))
+            setGlobalPrimary(ConsoleAction.BACK, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B))
+            setGlobalPrimary(ConsoleAction.OPTIONS, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_X))
+            setGlobalPrimary(ConsoleAction.FAVORITE, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_Y))
+        } else {
+            platformBindings[scope]?.let { map ->
+                map.remove("k:${KeyEvent.KEYCODE_BUTTON_A}")
+                map.remove("k:${KeyEvent.KEYCODE_BUTTON_B}")
+                map.remove("k:${KeyEvent.KEYCODE_BUTTON_X}")
+                map.remove("k:${KeyEvent.KEYCODE_BUTTON_Y}")
+                if (map.isEmpty()) platformBindings.remove(scope)
+            }
+            save()
+        }
+    }
+
+    fun isXboxLayout(scope: String): Boolean {
+        val map = platformBindings[scope] ?: return false
+        return map["k:${KeyEvent.KEYCODE_BUTTON_A}"] == KeyEvent.KEYCODE_BUTTON_B &&
+            map["k:${KeyEvent.KEYCODE_BUTTON_B}"] == KeyEvent.KEYCODE_BUTTON_A
+    }
+
     fun matchUiAction(trigger: KeyTrigger, swapAb: Boolean = false): ConsoleAction? {
         for ((action, ids) in globalBindings) {
             if (action.category != "UI") continue
@@ -350,6 +375,7 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
     fun remapForPlatform(platform: String?, trigger: KeyTrigger, fallbackKeyCode: Int): Int {
         if (platform != null) {
             platformBindings[platform]?.get(trigger.id)?.let { return it }
+            platformBindings[ALL_CONSOLES_SCOPE]?.get(trigger.id)?.let { return it }
         }
         // Universal trigger-to-button fallback for analog triggers
         if (trigger is KeyTrigger.Axis) {

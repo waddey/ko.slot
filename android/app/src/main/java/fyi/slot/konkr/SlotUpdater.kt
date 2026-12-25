@@ -108,8 +108,14 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
         return value
     }
 
+    @Volatile var onStatusChange: ((status: Int, available: String) -> Unit)? = null
+
     private fun publish(status: Int, text: String = "") {
-        Handler(Looper.getMainLooper()).post { notify(status, text.take(48)) }
+        val clipped = text.take(48)
+        Handler(Looper.getMainLooper()).post {
+            notify(status, clipped)
+            onStatusChange?.invoke(status, clipped)
+        }
     }
 
     private fun network(): Boolean = runCatching {

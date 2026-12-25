@@ -34,6 +34,7 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
         keyEngine = keyEngine,
         versionName = BuildConfig.VERSION_NAME,
         onLaunchRom = { entry, fresh -> launchGameFromConsoleUi(entry, fresh) },
+        onFocusRom = { uri -> warmRomFromConsoleUi(uri) },
         onLaunchApp = { pkg ->
             packageManager.getLaunchIntentForPackage(pkg)?.let {
                 runCatching { startActivity(it) }
@@ -42,10 +43,12 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
         onSelectCore = { uri, core ->
             runCatching {
                 val cfgDir = File(filesDir, "Config").apply { mkdirs() }
-                val file = File(cfgDir, "core-overrides.json")
-                val obj = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8)) else JSONObject()
-                obj.put(GameKeys.key(uri), core)
-                file.writeText(obj.toString(2), Charsets.UTF_8)
+                val file = File(cfgDir, "selected_core.ini")
+                val key = GameKeys.key(uri)
+                val lines = if (file.isFile) file.readLines(Charsets.UTF_8).toMutableList() else mutableListOf()
+                val idx = lines.indexOfFirst { it.substringBefore('=').trim() == key }
+                if (idx >= 0) lines[idx] = "$key=$core" else lines.add("$key=$core")
+                file.writeText(lines.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
                 SlotToast.makeText(this, "Core set to ${core.uppercase(Locale.ROOT)}", Toast.LENGTH_SHORT).show()
             }
         },
@@ -67,6 +70,7 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
         onPickSaveFolder = { openSharedFolderPicker(MainActivity.SAVE_REQUEST) },
         onPickStateFolder = { openSharedFolderPicker(MainActivity.STATE_REQUEST) },
         onCheckUpdates = { slotUpdater.check(true) },
+        onInstallUpdate = { installUpdate() },
         onOpenRa = { openRetroAchievementsAccount() },
         onSwitchToClassicUi = {
             SlotToast.makeText(this, "Restarting in Classic Cartridge UI…", Toast.LENGTH_SHORT).show()
@@ -83,6 +87,9 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
     )
     consoleShell = shell
     frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
+    slotUpdater.onStatusChange = { status, available ->
+        if (!isDestroyed) consoleShell?.setUpdateStatus(status, available)
+    }
     loadHiddenSystemsIntoConsoleUi(shell)
     shell.loadAndroidAppsAsync()
 
@@ -125,13 +132,60 @@ internal fun MainActivity.ensureGlSurface() {
     frame.addView(view.surfaceView, 0, FrameLayout.LayoutParams(-1, -1))
 }
 
+internal fun MainActivity.switchToModernUi() {
+    ConsoleStore.setModernUiEnabled(this, true)
+    nativeSetKotlinUi(true)
+    SlotToast.makeText(this, "Switching to slot. Lite Kotlin UI…", Toast.LENGTH_SHORT).show()
+    uiHandler.postDelayed({
+        if (!isDestroyed) {
+            val restart = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            }
+            if (restart != null) startActivity(restart)
+            finish()
+        }
+    }, 220L)
+}
+
+private var pendingWarmUri: String? = null
+private var warmDebounceRun: Runnable? = null
+
+internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
+    if (uri == pendingWarmUri || glGameSessionActive) return
+    pendingWarmUri = uri
+    warmDebounceRun?.let { uiHandler.removeCallbacks(it) }
+    val r = Runnable {
+        if (isDestroyed || glGameSessionActive || pendingWarmUri != uri) return@Runnable
+        runCatching {
+            romWarmWorker.execute {
+                RomWarmCache.prepare(
+                    applicationContext,
+                    uri,
+                    shouldContinue = { !isDestroyed && !glGameSessionActive && pendingWarmUri == uri },
+                    superseded = { pendingWarmUri != uri },
+                )
+            }
+        }
+    }
+    warmDebounceRun = r
+    uiHandler.postDelayed(r, 350L)
+}
+
 internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, fresh: Boolean) {
     val frame = rootFrame ?: return
+    pendingWarmUri = null
+    warmDebounceRun?.let { uiHandler.removeCallbacks(it) }
     ConsoleStore.recordRecent(filesDir, entry.uri)
     activeGamePlatform = entry.platform
     activeGameTitle = entry.displayTitle.ifBlank { entry.title }.ifBlank { entry.filename }
     glGameSessionActive = true
     glGameHasStarted = false
+
+    // Start staging/unzipping the ROM immediately at T=0ms in parallel with GL init!
+    raLaunchPending = true
+    raLaunchRequestedAt = android.os.SystemClock.elapsedRealtime()
+    raPendingGameNotice = null
+    loadGameFromSaf(entry.uri)
 
     // Lazily create and wake GLSurfaceView only when a game is actually launched
     ensureGlSurface()

@@ -782,6 +782,7 @@ open class MainActivity : Activity() {
                 93 -> { RaIndicatorPrefs.toggle(this@MainActivity, "launch"); pushRaPage() }
                 94 -> { RaIndicatorPrefs.toggle(this@MainActivity, "progress"); pushRaPage() }
                 95 -> { RaIndicatorPrefs.toggle(this@MainActivity, "challenges"); pushRaPage() }
+                96 -> switchToModernUi()
                 19 -> slotUpdater.check(true)
                 20 -> slotUpdater.openNotes()
                 21 -> installUpdate()

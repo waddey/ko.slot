@@ -34,6 +34,7 @@ internal class ConsoleSettingsOverlay(
     private val onOpenKeyMapper: () -> Unit,
     private val onClearArtCache: () -> Unit,
     private val onCheckUpdates: () -> Unit,
+    private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
     private val onSwitchToClassicUi: () -> Unit,
     private val onClose: () -> Unit,
@@ -66,6 +67,16 @@ internal class ConsoleSettingsOverlay(
     private val rightScroll = ScrollView(context)
     private val rightHeading = TextView(context)
     private val statusNote = TextView(context)
+    private var updateCode: Int = 0
+    private var updateAvailable: String = ""
+
+    fun setUpdateStatus(code: Int, available: String) {
+        updateCode = code
+        updateAvailable = available
+        if (Cat.entries[activeCat] == Cat.SYSTEM) {
+            rebuildRight()
+        }
+    }
 
     init {
         setBackgroundColor(ConsoleTheme.bg)
@@ -259,29 +270,42 @@ internal class ConsoleSettingsOverlay(
                 )
                 rightRows.add(
                     SettingRow(
-                        title = "UI Renderer",
-                        subtitle = "Zero-GL Kotlin UI uses minimal RAM & battery when idle",
-                        value = "KOTLIN LITE",
-                        valueColor = ConsoleTheme.success,
+                        title = "UI Mode",
+                        subtitle = "Kotlin Lite uses 0 FPS idle. Switch back anytime via Settings › Interface › Modern Kotlin UI.",
+                        value = "MODERN → CLASSIC",
+                        valueColor = ConsoleTheme.warning,
                         action = {
                             ConsoleStore.setModernUiEnabled(context, false)
                             onSwitchToClassicUi()
                         },
                     )
                 )
-                rightRows.add(SettingRow("Switch to Classic Cartridge UI", "Restart into the OpenGL 3D cartridge shelf", "SWITCH", ConsoleTheme.warning) {
-                    ConsoleStore.setModernUiEnabled(context, false)
-                    onSwitchToClassicUi()
-                })
                 rightRows.add(SettingRow("Clear Thumbnail Cache", "Frees up to 12 MB of decoded cover art", "CLEAR", ConsoleTheme.inkSecondary) {
                     onClearArtCache()
                     note("Art cache cleared")
                 })
             }
             Cat.SYSTEM -> {
-                rightRows.add(SettingRow("Check for Updates", "GitHub Releases (waddey/slot-for-android-lowram)", "CHECK", ConsoleTheme.accent) {
-                    onClose()
-                    onCheckUpdates()
+                val (updTitle, updSub, updVal, updColor) = when (updateCode) {
+                    fyi.slot.konkr.SlotUpdater.CHECKING -> listOf("Checking for Updates…", "Contacting GitHub Releases", "WAIT", ConsoleTheme.inkSecondary)
+                    fyi.slot.konkr.SlotUpdater.DOWNLOADING -> listOf("Downloading Update…", "Verifying SHA-256 checksum", "BUSY", ConsoleTheme.accent)
+                    fyi.slot.konkr.SlotUpdater.READY -> listOf("Install Update v$updateAvailable", "Downloaded & verified — tap to install", "INSTALL", ConsoleTheme.success)
+                    fyi.slot.konkr.SlotUpdater.AVAILABLE -> listOf("Update Available: v$updateAvailable", "Tap to download from GitHub Releases", "UPDATE", ConsoleTheme.accent)
+                    fyi.slot.konkr.SlotUpdater.FAILED -> listOf("Update Check Failed", "Tap to retry GitHub Releases", "RETRY", ConsoleTheme.danger)
+                    else -> listOf("Check for Updates", "Up to date (waddey/slot-for-android-lowram)", "CHECK", ConsoleTheme.accent)
+                }
+                rightRows.add(SettingRow(
+                    title = updTitle as String,
+                    subtitle = updSub as String,
+                    value = updVal as String,
+                    valueColor = updColor as Int,
+                ) {
+                    if (updateCode == fyi.slot.konkr.SlotUpdater.AVAILABLE || updateCode == fyi.slot.konkr.SlotUpdater.READY) {
+                        onInstallUpdate()
+                    } else {
+                        onCheckUpdates()
+                        note("Checking GitHub Releases…")
+                    }
                 })
                 rightRows.add(SettingRow("RetroAchievements", "Sign in or manage achievement notices", "OPEN", ConsoleTheme.inkSecondary) {
                     onClose()

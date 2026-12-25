@@ -263,7 +263,7 @@ impl Engine {
                 return;
             }
             let mut core_opened_now = false;
-            if inserted_for >= SEATED_AT && self.a_down_at.is_none()
+            if (self.direct_play || inserted_for >= SEATED_AT) && self.a_down_at.is_none()
                 && self.pending_game.is_none()
             {
                 if let Some(local) = self.prepared_rom.take() {

@@ -733,6 +733,9 @@ impl Engine {
                 LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(auto_low_ram_tier()), Ordering::Release);
                 self.persist_settings();
             }
+            207 => {
+                UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(96);
+            }
             58 if confirm => self.overlay = ShelfOverlay::InterfaceSettings { row: 0 },
             _ => {}
         }

@@ -7,7 +7,9 @@ import fyi.slot.konkr.input.ConsoleKeyEngine
 import fyi.slot.konkr.input.KeyTrigger
 import fyi.slot.konkr.input.RetroButton
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConsoleKeyEngineTest {
@@ -37,6 +39,24 @@ class ConsoleKeyEngineTest {
         assertEquals(
             KeyEvent.KEYCODE_BUTTON_A,
             restored.remapForPlatform(Systems.GBA, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_B), KeyEvent.KEYCODE_BUTTON_B),
+        )
+    }
+
+    @Test
+    fun all_consoles_fallback_and_presets_work() {
+        val engine = ConsoleKeyEngine(null)
+        assertFalse(engine.isXboxLayout(ConsoleKeyEngine.ALL_CONSOLES_SCOPE))
+        engine.applyXboxSwapPreset(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
+        assertTrue(engine.isXboxLayout(ConsoleKeyEngine.ALL_CONSOLES_SCOPE))
+        assertEquals(
+            KeyEvent.KEYCODE_BUTTON_B,
+            engine.remapForPlatform(Systems.SNES, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A), KeyEvent.KEYCODE_BUTTON_A),
+        )
+        engine.applyNintendoPreset(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
+        assertFalse(engine.isXboxLayout(ConsoleKeyEngine.ALL_CONSOLES_SCOPE))
+        assertEquals(
+            KeyEvent.KEYCODE_BUTTON_A,
+            engine.remapForPlatform(Systems.SNES, KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_A), KeyEvent.KEYCODE_BUTTON_A),
         )
     }
 }

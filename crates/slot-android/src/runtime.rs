@@ -728,7 +728,7 @@ enum ShelfOverlay {
     Apps,
 }
 
-const MENU_TEXT: [&str; 207] = [
+const MENU_TEXT: [&str; 208] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -941,6 +941,7 @@ const MENU_TEXT: [&str; 207] = [
     "Compact Labels",                     // 204, Interface: Auto / On / Off
     "Extra Keys",                         // 205, Interface: Ayaneo 753/754 mapping
     "Platforms",                          // 206, Library: toggle visible platforms
+    "Modern Kotlin UI",                   // 207, Interface: switch back to slot. Lite Kotlin UI
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
@@ -1492,6 +1493,7 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
             2 => OFF_VALUE,
             _ => LOW_RAM_VALUES + 2,
         },
+        MODERN_UI_KEY => OFF_VALUE,
         crate::settings::VIGNETTE_NES_KEY..=crate::settings::CURVATURE_PCE_KEY => {
             let (platform, curve) = Settings::crt_platform(key)?;
             crt_line_value(scoped.crt_look(platform, curve))
@@ -1789,16 +1791,17 @@ fn settings_rows() -> &'static [usize] {
 /// Shelves (Scroll, Grid or Off), Status Bar (its page).
 /// 3.0 Test Shelf (156) left it in 3.0.0-lynxmini1: no test cart is left.
 /// Cart Shadow (189) left it in 3.3.0: always SOFT (Siham 2026-12-06).
-const INTERFACE_PAGE_ROWS: [usize; 8] = [85, 83, 86, 87, 177, 58, 204, 205];
-const INTERFACE_PAGE_KEYS: [usize; 8] = [
+const INTERFACE_PAGE_ROWS: [usize; 9] = [85, 83, 86, 87, 177, 58, 204, 205, 207];
+const INTERFACE_PAGE_KEYS: [usize; 9] = [
     18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX,
-    COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
+    COMPACT_LABELS_KEY, EXTRA_KEYS_KEY, MODERN_UI_KEY,
 ];
-/// Interface > Low-RAM Mode (kept for stable key indices; mode is automatic), Compact Labels, Extra Keys.
+/// Interface > Low-RAM Mode (kept for stable key indices; mode is automatic), Compact Labels, Extra Keys, Modern UI.
 #[allow(dead_code)]
 const LOW_RAM_MODE_KEY: usize = 210;
 const COMPACT_LABELS_KEY: usize = 211;
 const EXTRA_KEYS_KEY: usize = 212;
+const MODERN_UI_KEY: usize = 213;
 /// Interface > Cart Shadow's value.
 const CART_SHADOW_KEY: usize = 177;
 /// Interface > Shelves' value.
@@ -2128,6 +2131,8 @@ struct Engine {
     awaiting_game: bool,
     /// Launched straight from Kotlin console UI: skip insert/eject animations.
     direct_play: bool,
+    /// Holds a staged ROM path if Kotlin's parallel loadGameFromSaf finished before DirectLaunch ran.
+    direct_ready: Option<(String, String)>,
     /// The inserted Android game was handed to Android: slot. waits for it
     /// to come back, the cart seated, then ejects it.
     android_handed: bool,
@@ -2701,6 +2706,8 @@ impl Engine {
                     self.awaiting_game = false;
                     self.prepared_rom = Some(path);
                     crate::frame_watch::rom_ready();
+                } else if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+                    self.direct_ready = Some((uri, path));
                 }
             }
             Input::DirectLaunch { uri, fresh } => {
@@ -2720,16 +2727,21 @@ impl Engine {
                     self.fresh_launch = fresh;
                     self.direct_play = true;
                     self.inserted = true;
-                    self.awaiting_game = true;
                     self.progress = 1.0;
                     self.insert_started = Some(Instant::now());
                     self.overlay = ShelfOverlay::None;
-                    self.prepared_rom = None;
                     self.pending_game = None;
                     self.screen_ready = None;
                     self.exiting_screen = false;
                     self.eject_sound_armed = false;
-                    *REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(uri);
+                    if let Some((_, path)) = self.direct_ready.take().filter(|(u, _)| u == &uri) {
+                        self.awaiting_game = false;
+                        self.prepared_rom = Some(path);
+                        crate::frame_watch::rom_ready();
+                    } else {
+                        self.awaiting_game = true;
+                        self.prepared_rom = None;
+                    }
                     crate::frame_watch::insert_started();
                 } else {
                     set_message("Game not found in library.".into());

@@ -49,6 +49,7 @@ internal class ConsoleShellView(
     private val keyEngine: ConsoleKeyEngine,
     private val versionName: String,
     private val onLaunchRom: (entry: RomLibrary.IndexEntry, fresh: Boolean) -> Unit,
+    private val onFocusRom: (uri: String) -> Unit = {},
     private val onLaunchApp: (packageName: String) -> Unit,
     private val onSelectCore: (uri: String, core: String) -> Unit,
     private val onHideGame: (uri: String) -> Unit,
@@ -59,6 +60,7 @@ internal class ConsoleShellView(
     private val onPickSaveFolder: () -> Unit,
     private val onPickStateFolder: () -> Unit,
     private val onCheckUpdates: () -> Unit,
+    private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
     private val onSwitchToClassicUi: () -> Unit,
 ) : FrameLayout(context) {
@@ -110,6 +112,8 @@ internal class ConsoleShellView(
     private var actionSheet: GameActionSheet? = null
     private var settingsOverlay: ConsoleSettingsOverlay? = null
     private var keyMapperOverlay: KeyMapperOverlay? = null
+    private var updateStatusCode: Int = 0
+    private var updateStatusText: String = ""
 
     private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val systemReceiver = object : BroadcastReceiver() {
@@ -426,6 +430,12 @@ internal class ConsoleShellView(
         scanBadge.text = if (total > 0) "Scanning $done/$total" else "Found $done…"
     }
 
+    fun setUpdateStatus(status: Int, available: String) {
+        updateStatusCode = status
+        updateStatusText = available
+        settingsOverlay?.setUpdateStatus(status, available)
+    }
+
     fun clearArtCache() {
         artCache.clear()
         adapter.notifyDataSetChanged()
@@ -693,6 +703,7 @@ internal class ConsoleShellView(
             onOpenKeyMapper = { openKeyMapper() },
             onClearArtCache = { clearArtCache() },
             onCheckUpdates = onCheckUpdates,
+            onInstallUpdate = onInstallUpdate,
             onOpenRa = onOpenRa,
             onSwitchToClassicUi = onSwitchToClassicUi,
             onClose = {
@@ -700,6 +711,7 @@ internal class ConsoleShellView(
                 settingsOverlay = null
             },
         )
+        overlay.setUpdateStatus(updateStatusCode, updateStatusText)
         settingsOverlay = overlay
         addView(overlay, LayoutParams(-1, -1))
     }
@@ -799,6 +811,7 @@ internal class ConsoleShellView(
             haptic()
             adapter.notifyDataSetChanged()
             grid.smoothScrollToPosition(selectedPos)
+            shownItems.getOrNull(selectedPos)?.takeIf { !it.isApp }?.let { onFocusRom(it.id) }
         }
     }
 
