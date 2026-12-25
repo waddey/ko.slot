@@ -1,10 +1,10 @@
-<p align="center"><img src=".github/resources/slot-lite-modern-ui.png" alt="ko.slot Modern Kotlin Console running on Ayaneo Pocket Air Mini (1280×960)" width="100%"></p>
+<p align="center"><img src=".github/resources/ko-slot-dark.png" alt="ko.slot Modern Kotlin Console — Dark Mode (1280×960)" width="100%"></p>
 
 # ko.slot — Modern Kotlin Console
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.1-modern (APK)](https://img.shields.io/badge/Download-v4.3.1--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk)
+[![Download v4.3.2-modern (APK)](https://img.shields.io/badge/Download-v4.3.2--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
 ---
@@ -14,6 +14,29 @@
 Originally forked from `slot. for Android` as a low-RAM build for **3 GB RAM handhelds** (such as the **Ayaneo Pocket Air Mini** — MT8185V, 1280×960, GammaOS Next Lite), **`ko.slot`** has evolved into a **pure-Kotlin Minimal Flat Dark console OS** with zero OpenGL overhead while browsing.
 
 When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, zero polling loop)** — saving RAM and battery life. The native libretro engine wakes lazily *only* when you press Confirm to play a game, launching straight into the core and returning cleanly to Kotlin on exit.
+
+## Screenshots
+
+| Light Mode | AMOLED Black | 2-Pane Settings |
+| :---: | :---: | :---: |
+| <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
+
+---
+
+### Key Highlights (`v4.3.2-modern`)
+- **Kid & Adult Friendly UX**
+  - **Kid-Safe Mode** (`Settings → System`, default `OFF`): Locks Settings behind a 1.5s hold of `START` and hides **Emulator Core** & **Hide Game** inside the Game Action Sheet so kids can play safely without accidentally changing cores or hiding games.
+  - **Safe Confirmations:** Hiding a game asks for confirmation first (defaulting to **Keep Game**); **Reset All Shortcuts** requires a second tap to confirm.
+  - **Restore Hidden Games** (`Settings → Library`): One tap brings back any hidden games.
+  - **Restart Game** inside the Pause Menu for quick fresh boots without losing saves.
+  - Larger **36 dp** top-bar touch targets, clean ellipsis on long titles, real per-game saved core display, and haptics that properly respect the **Navigation Haptics** toggle across every overlay.
+- **Memory Leak Elimination & Lower Power Drain**
+  - `WeakReference<ImageView>` + in-flight decode deduplication in `ConsoleArtCache` and `WeakReference<Toast>` in `SlotToast` prevent destroyed Activity leaks.
+  - Full `onTrimMemory()` / `onLowMemory()` support + clearing thumbnail cache and pausing Home broadcast receivers while playing a game.
+  - Stopped `rumblePulse` during pause menus, skipped unused Classic-UI background tasks/receivers in Kotlin mode, increased hover ROM-warm debounce (`350 ms` → `900 ms`), and eliminated per-keystroke `Recents` map allocations and redundant `GridAdapter` drawable allocations.
+  - Cleaned up all `Handler` callbacks and remaining background executors in `onDestroy()` and `onDetachedFromWindow()`.
+- **Updated Screenshots & `ko.slot` Branding**
+  - Refreshed hero and gallery screenshots showcasing **Dark**, **Light**, **AMOLED Black**, and **2-Pane Settings** (with live update progress bar and clean UI).
 
 ### Key Highlights (`v4.3.1-modern`)
 - **Instant Core Launch Fixes & No Loading Screen**
@@ -71,7 +94,8 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.3.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |
+| **[`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
+| [`v4.3.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |
 | [`v4.3.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.0-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/SHA256SUMS.txt) | **Dark / AMOLED Black / Light theme modes**, **brand-new `ko.slot` icon** (adaptive, monochrome, PNG mipmaps, splash), **real Android app icons** in Apps, **bulletproof keyboard auto-hide**, **universal handheld brand compatibility** (brand-neutral menus), **improved key detection & assignment** (250ms arm guard, stick-drift filter, trigger dedup, multi extra keys, live mapping history). |
 | [`v4.2.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.2.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/slot-for-android-4.2.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/SHA256SUMS.txt) | Rebranded to `ko.slot`, `dispatchKeyEvent` routing, Display & Icon Scaling, Controller Profiles & PlayStation SVGs, Android 14 Home stability fixes. |
 | [`v4.1.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.1.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/ko.slot/releases/download/v4.1.0-modern/slot-for-android-4.1.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.1.0-modern/SHA256SUMS.txt) | Removed Classic Cartridge UI, fixed D-pad scrolling, 100% controller-only UX, modernized all dialogs & toasts. |
