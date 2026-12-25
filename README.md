@@ -6,7 +6,19 @@
 
 An unofficial Android port of [slot.](https://slot-cfw.fyi/#hero). Games appear as cartridges on a shelf: pick one, insert it and play.
 
-**[Download the latest version](https://github.com/waddey/slot-for-android-lowram/releases/latest)** · **[Read the Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
+## Downloads
+
+[![Download v3.4.0-lowram-arcade (Release APK)](https://img.shields.io/badge/Download-v3.4.0--lowram--arcade%20(Release%20APK)-2ea44f?style=for-the-badge&logo=android&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram-arcade/slot-for-android-v3.4.0-lowram-arcade-release.apk)
+[![Download v3.4.0-lowram (Base Low-RAM)](https://img.shields.io/badge/Download-v3.4.0--lowram%20(Base%20Low--RAM)-0969da?style=for-the-badge&logo=android&logoColor=white)](https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram)
+
+| Release | Download | What's Included |
+| --- | --- | --- |
+| **[`v3.4.0-lowram-arcade`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram-arcade)** *(Recommended)* | [Release APK (`fyi.slot.konkr`, 107.5 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram-arcade/slot-for-android-v3.4.0-lowram-arcade-release.apk) · [Side-by-side Debug APK (`fyi.slot.konkr.diag`, 112 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram-arcade/slot-for-android-v3.4.0-lowram-arcade.apk) | **All low-RAM optimizations + dedicated `ARCADE` shelf + full FinalBurn Neo core** (CPS1/2/3, Capcom, Konami, Sega, Cave, Neo Geo, and more). Use the release APK to replace stock `slot.`, or the debug APK to test alongside it. |
+| **[`v3.4.0-lowram`](https://github.com/waddey/slot-for-android-lowram/releases/tag/v3.4.0-lowram)** *(Base)* | [Full APK (`fyi.slot.konkr`, 92.7 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram/slot-for-android-v3.4.0-lowram.apk) · [Root Drop-in `libslot_android.so` (73.6 MB)](https://github.com/waddey/slot-for-android-lowram/releases/download/v3.4.0-lowram/libslot_android.so) | **Low-RAM optimizations only** (no Arcade shelf, keeps stock Neo Geo-only FBNeo subset). Choose the drop-in `libslot_android.so` if you're rooted and want to keep your existing upstream APK signature and data untouched. |
+
+> **Signing note:** Both `v3.4.0-lowram` and `v3.4.0-lowram-arcade` release APKs are signed with the same community key (`CN=slot-lowram`), so upgrading from `v3.4.0-lowram` to `v3.4.0-lowram-arcade` works in-place. Installing over upstream `fyi.slot.konkr` requires uninstalling first (back up your saves/labels).
+
+**[All Releases](https://github.com/waddey/slot-for-android-lowram/releases)** · **[Upstream Wiki](https://github.com/Baggio94/slot-for-android/wiki)**
 
 ---
 
