@@ -545,22 +545,18 @@ impl Settings {
         defaults
     }
 
-    /// Effective low-RAM tier: 0 = Off/Full, 1 = Balanced (4/3), 2 = Ultra (1.0x).
-    pub fn effective_low_ram_tier(&self, hw_low_ram: bool) -> u8 {
-        match self.low_ram_mode {
-            1 => 1,
-            2 => 2,
-            3 => 0,
-            _ => u8::from(hw_low_ram),
-        }
+    /// Effective low-RAM tier: purely automatic from RAM detection
+    /// (0 = Full, 1 = Balanced 4/3x, 2 = Ultra 1.0x).
+    pub fn effective_low_ram_tier(&self, auto_tier: u8) -> u8 {
+        auto_tier.min(2)
     }
 
     /// Effective compact label setting (480px / 1.5x when true).
-    pub fn effective_compact_labels(&self, hw_low_ram: bool) -> bool {
+    pub fn effective_compact_labels(&self, auto_tier: u8) -> bool {
         match self.compact_labels {
             1 => true,
             2 => false,
-            _ => self.effective_low_ram_tier(hw_low_ram) > 0,
+            _ => auto_tier > 0,
         }
     }
 
@@ -568,9 +564,9 @@ impl Settings {
     /// bits 0..=1: effective low-RAM tier (0/1/2)
     /// bit  2:     compact labels (1=on, 0=off)
     /// bits 3..=4: extra keys mode (0=Slot Cap, 1=Eject, 2=Off)
-    pub fn packed_low_ram_options(&self, hw_low_ram: bool) -> u32 {
-        let tier = u32::from(self.effective_low_ram_tier(hw_low_ram) & 3);
-        let compact = u32::from(self.effective_compact_labels(hw_low_ram)) << 2;
+    pub fn packed_low_ram_options(&self, auto_tier: u8) -> u32 {
+        let tier = u32::from(self.effective_low_ram_tier(auto_tier) & 3);
+        let compact = u32::from(self.effective_compact_labels(auto_tier)) << 2;
         let extra = u32::from(self.extra_keys_mode.min(2)) << 3;
         tier | compact | extra
     }

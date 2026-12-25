@@ -21,20 +21,28 @@ On a 1280×960 screen with 2.8 GB usable RAM, stock `v3.4.0`:
 - Set `slot_ui::density::set_scale(960 / 480)` = **`2.0×`**, multiplying every cached console slot bar, bezel, home mould, shadow, font glyph, and cartridge face by **2.25×–4×** in `slot-ui`'s `OnceLock` caches and Mali's GLES driver (~351 MB in `scudo:secondary`).
 - Cached **`160`** cartridge faces in the GLES LRU (`CART_TEXTURE_CACHE_CAPACITY`), prefetched **`120`** on idle (`CART_IDLE_PREFETCH_CAP`), and filled **`2500`** faces to disk (`DISK_FILL_CAP`), even though its own comment assumed 96 faces on a 4 GB KONKR.
 
-### What's New in `v3.4.0-lowram.2` (Non-Arcade Edition)
-1. **Auto Low-RAM Detection & Mode (`Settings → Interface → Low-RAM Mode`):**
-   - Automatically detects `ActivityManager.isLowRamDevice()` or `/proc/meminfo` `MemTotal <= 3.5 GiB`.
-   - Modes: **`AUTO`** · **`BALANCED`** (`4/3` density, 48 faces, 24 prefetch, 500 disk fill) · **`ULTRA 1×`** (`1.0×` density, 32 faces, 16 prefetch, 250 disk fill) · **`OFF`** (full upstream `160` faces / native density).
-2. **Lazy Bar Themes & Clearable CPU Caches:**
+### What's New in `v3.4.0-lowram.3` (Non-Arcade Edition)
+1. **Check Off Platforms (`Menu → Library → Platforms`):**
+   - Toggle individual systems **ON / OFF** with **A** or **◀ / ▶** (D-pad Left/Right) to hide or show them on the carousel and shelves. Backed by the existing `organizer::Data::hidden_systems` store so hidden systems stay reversible and sync cleanly with your `slot.` folder settings.
+2. **Fully Automatic Low-RAM Mode:**
+   - Removed the manual `Low-RAM Mode` toggle from Settings. On startup, slot. reads `/proc/meminfo` `MemTotal` (plus `ActivityManager.isLowRamDevice()` / `MemoryInfo.totalMem`) and automatically selects the optimal tier:
+     - **Tier 2 — Ultra (`1.0×`):** `MemTotal <= 2.2 GiB` (32 faces, 16 prefetch, 250 disk fill)
+     - **Tier 1 — Balanced (`4/3×`):** `MemTotal <= 3.5 GiB` (e.g. Ayaneo Pocket Air Mini ~2.8 GiB; 48 faces, 24 prefetch, 500 disk fill)
+     - **Tier 0 — Full:** `MemTotal > 3.5 GiB` (full upstream `160` faces / native density)
+3. **Built-in Flat Theme (`Settings → Interface → Theme → Flat`):**
+   - Adds a matte dark slate theme (`#181a1f` pages, `#2a2f3a` selection pill, `#14161a` shelves) with zero mosaic patterns or gradients. When `ground == line`, `slot_ui::mosaic` skips PNG mask decoding, caching, halo, and blur entirely to save extra RAM and CPU.
+
+### Previous Changes in `v3.4.0-lowram.2`
+1. **Lazy Bar Themes & Clearable CPU Caches:**
    - Only loads the active slot bar and console bar theme at startup (other themes load lazily when switched).
    - Releases cached dense shell/mould CPU bitmaps (`slot_ui::clear_dense_caches()`) when launching a game in low-RAM mode.
-3. **Low-RAM Rewind Tuning:**
+2. **Low-RAM Rewind Tuning:**
    - Disables Rewind by default on fresh installs on low-RAM devices, and caps the Rewind buffer at **8 MiB** (vs. 20 MiB) when low-RAM mode is active.
-4. **Compact Labels (`Settings → Interface → Compact Labels`):**
+3. **Compact Labels (`Settings → Interface → Compact Labels`):**
    - **`AUTO` / `ON` / `OFF`**: stores home labels at **480 px** (vs. 960 px) and physical labels at **1.5×** (vs. 3×), and tightens disk cache trimming to **96 MB / 1,000 files** (vs. 320 MB / 3,000 files).
-5. **Ayaneo Extra Keys (`Settings → Interface → Extra Keys`):**
+4. **Ayaneo Extra Keys (`Settings → Interface → Extra Keys`):**
    - Maps Ayaneo Pocket Air Mini hardware keys **`753` / `754`**: **`SLOT CAP`** (acts as `BUTTON_MODE` — menu/eject/return from apps) · **`EJECT`** (immediately exits game / B on shelf) · **`OFF`**.
-6. **In-App GitHub Releases Updater:**
+5. **In-App GitHub Releases Updater:**
    - Points `SlotUpdater` / `SlotUpdatePolicy` to **`waddey/slot-for-android-lowram`** with `SHA256SUMS.txt` verification and asset pattern `slot-for-android-<version>-arm64.apk`.
 
 ### Changes Made (Base v1)
@@ -92,7 +100,7 @@ The port has since grown to other Android handhelds and more systems. The goal s
 
 ## Getting Started
 
-1. Download the APK from [Releases](https://github.com/Baggio94/slot-for-android/releases/latest) and install it on an Android handheld (Android 12 or later).
+1. Download the APK from [Releases](https://github.com/waddey/slot-for-android-lowram/releases) and install it on an Android handheld (Android 12 or later).
 2. Open slot., press **START → Library → Choose ROM Folder**, and select the games folder.
 3. Pick a cartridge, insert it, and play.
 

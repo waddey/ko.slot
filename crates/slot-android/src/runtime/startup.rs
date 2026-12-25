@@ -12,11 +12,19 @@ impl Engine {
         // the KONKR's 3:2). Text, glyphs and vector art are drawn for the
         // panel, not stretched. Set both before the first face is built.
         slot_gfx::set_canvas_for_panel(size);
+        let auto_tier = auto_low_ram_tier();
+        let ram_mb = device_ram_kb().map_or(0, |kb| kb / 1024);
+        crate::log_info(&format!(
+            "RAM check: {} MiB (android_low_ram={}) -> auto low-RAM tier {}",
+            ram_mb,
+            ANDROID_LOW_RAM.load(Ordering::Acquire),
+            auto_tier,
+        ));
         let device = crate::settings::Device {
             konkr: is_konkr(),
             retroid_pocket_classic: RPC_DEFAULT_RESPONSIVE.load(Ordering::Acquire),
             three_two: crate::settings::Device::is_three_two(size),
-            low_ram: device_low_ram(),
+            low_ram: auto_tier > 0,
         };
         // The player's themes before the settings, which may name one.
         let theme_root = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(root, _)| root.clone());
@@ -30,10 +38,10 @@ impl Engine {
         settings.bezels_3_2_2_by_room(size);
         crate::settings::CoreExtras::store(&settings);
         ANDROID_OPTIONS.store(crate::settings::android_options(&settings, slot_cap_device(), slot_cap_centre()), Ordering::Release);
-        LOW_RAM_OPTIONS.store(settings.packed_low_ram_options(device.low_ram), Ordering::Release);
-        crate::cart_disk_cache::set_compact(settings.effective_compact_labels(device.low_ram));
+        LOW_RAM_OPTIONS.store(settings.packed_low_ram_options(auto_tier), Ordering::Release);
+        crate::cart_disk_cache::set_compact(settings.effective_compact_labels(auto_tier));
         let raw_scale = size.1 as f32 / OUT_H as f32;
-        let density_scale = match settings.effective_low_ram_tier(device.low_ram) {
+        let density_scale = match settings.effective_low_ram_tier(auto_tier) {
             0 => raw_scale,
             2 => 1.0,
             _ => raw_scale.min(4.0 / 3.0),

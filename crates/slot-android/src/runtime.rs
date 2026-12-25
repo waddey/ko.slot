@@ -176,13 +176,10 @@ pub(crate) static ANDROID_LOW_RAM: AtomicBool = AtomicBool::new(false);
 /// bits 0..=1 tier (0/1/2), bit 2 compact labels, bits 3..=4 extra keys mode.
 pub(crate) static LOW_RAM_OPTIONS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// True when Android reports low-RAM or /proc/meminfo MemTotal <= 3.5 GiB.
-pub(crate) fn device_low_ram() -> bool {
-    if ANDROID_LOW_RAM.load(Ordering::Acquire) {
-        return true;
-    }
-    static MEM_LOW_RAM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *MEM_LOW_RAM.get_or_init(|| {
+/// Total physical RAM in KiB read once from /proc/meminfo.
+pub(crate) fn device_ram_kb() -> Option<u64> {
+    static MEM_TOTAL_KB: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MEM_TOTAL_KB.get_or_init(|| {
         std::fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|txt| {
@@ -191,8 +188,22 @@ pub(crate) fn device_low_ram() -> bool {
                     .and_then(|l| l.split_whitespace().nth(1))
                     .and_then(|v| v.parse::<u64>().ok())
             })
-            .is_some_and(|kb| kb <= 3_600_000)
     })
+}
+
+/// Automatic low-RAM tier from actual device RAM and Android's low-RAM flag:
+/// 0 = Full (4 GiB+), 1 = Balanced 4/3x (<= ~3.5 GiB), 2 = Ultra 1x (<= ~2.2 GiB).
+pub(crate) fn auto_low_ram_tier() -> u8 {
+    match device_ram_kb() {
+        Some(kb) if kb <= 2_300_000 => 2,
+        Some(kb) if kb <= 3_600_000 => 1,
+        _ => u8::from(ANDROID_LOW_RAM.load(Ordering::Acquire)),
+    }
+}
+
+/// True when automatic RAM detection selects a low-RAM tier.
+pub(crate) fn device_low_ram() -> bool {
+    auto_low_ram_tier() > 0
 }
 /// The Android game handed over starts afresh: A or the slot. button held
 /// as its cart went in (fresh_launch). MainAndroidGames takes it.
@@ -713,7 +724,7 @@ enum ShelfOverlay {
     Apps,
 }
 
-const MENU_TEXT: [&str; 206] = [
+const MENU_TEXT: [&str; 207] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -925,6 +936,7 @@ const MENU_TEXT: [&str; 206] = [
     "Low-RAM Mode",                       // 203, Interface: Auto / Balanced / Ultra 1x / Off
     "Compact Labels",                     // 204, Interface: Auto / On / Off
     "Extra Keys",                         // 205, Interface: Ayaneo 753/754 mapping
+    "Platforms",                          // 206, Library: toggle visible platforms
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
@@ -1773,12 +1785,13 @@ fn settings_rows() -> &'static [usize] {
 /// Shelves (Scroll, Grid or Off), Status Bar (its page).
 /// 3.0 Test Shelf (156) left it in 3.0.0-lynxmini1: no test cart is left.
 /// Cart Shadow (189) left it in 3.3.0: always SOFT (Siham 2026-12-06).
-const INTERFACE_PAGE_ROWS: [usize; 9] = [85, 83, 86, 87, 177, 58, 203, 204, 205];
-const INTERFACE_PAGE_KEYS: [usize; 9] = [
+const INTERFACE_PAGE_ROWS: [usize; 8] = [85, 83, 86, 87, 177, 58, 204, 205];
+const INTERFACE_PAGE_KEYS: [usize; 8] = [
     18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX,
-    LOW_RAM_MODE_KEY, COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
+    COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
 ];
-/// Interface > Low-RAM Mode, Compact Labels, Extra Keys.
+/// Interface > Low-RAM Mode (kept for stable key indices; mode is automatic), Compact Labels, Extra Keys.
+#[allow(dead_code)]
 const LOW_RAM_MODE_KEY: usize = 210;
 const COMPACT_LABELS_KEY: usize = 211;
 const EXTRA_KEYS_KEY: usize = 212;
@@ -1813,12 +1826,14 @@ fn percent_value(percent: u8) -> usize {
 /// BIOS, Saves & States, RomM Server, Refresh Library.
 /// Collections & Visibility went (beta17): hidden games and systems show
 /// in edit mode, collections are made and set from Shelves.
-const LIBRARY_ROWS: [usize; 6] = [149, 6, 24, 150, 135, 9];
+const LIBRARY_ROWS: [usize; 7] = [149, 6, 24, 150, 135, 206, 9];
 const LIBRARY_SLOT_ROW: usize = 0;
 /// Library's slot. Folder row once showed its place and copy (beta16.1: no).
 const SHOW_FOLDER_ON_LIBRARY: bool = false;
 const LIBRARY_SAVES_ROW: usize = 3;
 const LIBRARY_ROMM_ROW: usize = 4;
+const LIBRARY_PLATFORMS_ROW: usize = 5;
+const LIBRARY_REFRESH_ROW: usize = 6;
 /// Library > Saves & States: Save Folder, Save State Folder, Share Core
 /// Saves, Sync Saves with RomM.
 const SAVES_ROWS: [usize; 5] = [7, 8, 79, 152, 174];

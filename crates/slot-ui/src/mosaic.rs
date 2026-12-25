@@ -97,8 +97,13 @@ const HALO_AT: f32 = 70.0;
 
 /// Shelf `shelf`'s mosaic in `theme` at w x h, RGBA, as `look` draws it.
 pub fn mosaic(shelf: usize, theme: &ThemeDef, look: MosaicLook, w: u32, h: u32) -> Option<Vec<u8>> {
-    let mut mask = mask(shelf, w, h)?;
+    if w == 0 || h == 0 { return None; }
     let Mosaic { ground, line } = theme.mosaic(shelf)?;
+    if ground == line {
+        let px = [ground[0], ground[1], ground[2], 255];
+        return Some(px.repeat((w as usize) * (h as usize)));
+    }
+    let mut mask = mask(shelf, w, h)?;
     if look.halo > 0 {
         let k = look.halo.min(100) as f32 / HALO_AT;
         let (line_part, glow_part) = (1.0 - (1.0 - HALO_LINE) * k, HALO_GLOW * k);

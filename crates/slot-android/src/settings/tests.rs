@@ -544,9 +544,11 @@ fn official_wallpaper_tint_alpha_and_theme_toggle_are_exact() {
     assert_eq!(Appearance::OLED.bar_theme(),Appearance::DARK.bar_theme());
     assert_eq!(serde_json::from_str::<Appearance>("\"oled\"").unwrap(), Appearance::OLED);
     assert_eq!(Appearance::LIGHT.step(true),Appearance::ORIGINAL);
-    assert_eq!(Appearance::ORIGINAL.step(true),Appearance::DARK);
+    assert_eq!(Appearance::ORIGINAL.step(true),Appearance::FLAT);
+    assert_eq!(Appearance::FLAT.step(true),Appearance::DARK);
     // Left walks the same ring backwards.
-    assert_eq!(Appearance::DARK.step(false),Appearance::ORIGINAL);
+    assert_eq!(Appearance::DARK.step(false),Appearance::FLAT);
+    assert_eq!(Appearance::FLAT.step(false),Appearance::ORIGINAL);
     assert_eq!(Appearance::ORIGINAL.step(false),Appearance::LIGHT);
     assert_eq!(Appearance::LIGHT.step(false),Appearance::OLED);
     assert_eq!(Appearance::OLED.step(false),Appearance::DARK);

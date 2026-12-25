@@ -719,27 +719,18 @@ impl Engine {
                 self.rebuild_test_shelf();
                 self.persist_settings();
             }
-            203 => {
-                let now = self.settings.low_ram_mode % 4;
-                self.settings.low_ram_mode = if right { (now + 1) % 4 } else { (now + 3) % 4 };
-                let hw = device_low_ram();
-                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(hw), Ordering::Release);
-                crate::cart_disk_cache::set_compact(self.settings.effective_compact_labels(hw));
-                self.persist_settings();
-                set_message("Restart slot. for density change".into());
-            }
             204 => {
                 let now = self.settings.compact_labels % 3;
                 self.settings.compact_labels = if right { (now + 1) % 3 } else { (now + 2) % 3 };
-                let hw = device_low_ram();
-                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(hw), Ordering::Release);
-                crate::cart_disk_cache::set_compact(self.settings.effective_compact_labels(hw));
+                let auto_tier = auto_low_ram_tier();
+                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(auto_tier), Ordering::Release);
+                crate::cart_disk_cache::set_compact(self.settings.effective_compact_labels(auto_tier));
                 self.persist_settings();
             }
             205 => {
                 let now = self.settings.extra_keys_mode % 3;
                 self.settings.extra_keys_mode = if right { (now + 1) % 3 } else { (now + 2) % 3 };
-                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(device_low_ram()), Ordering::Release);
+                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(auto_low_ram_tier()), Ordering::Release);
                 self.persist_settings();
             }
             58 if confirm => self.overlay = ShelfOverlay::InterfaceSettings { row: 0 },

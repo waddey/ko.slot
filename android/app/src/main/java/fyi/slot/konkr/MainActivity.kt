@@ -997,7 +997,12 @@ open class MainActivity : Activity() {
             "retroid_pocket_classic=$retroidPocketClassic")
         nativeConfigure(filesDir.absolutePath, applicationInfo.nativeLibraryDir, retroidPocketClassic)
         nativeSetDevice(SlotDevice.displayName(Build.MANUFACTURER, Build.MODEL), Build.MODEL)
-        val isLowRam = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        val isLowRam = am?.let {
+            it.getMemoryInfo(memInfo)
+            it.isLowRamDevice || (memInfo.totalMem in 1L..(3_600_000L * 1024L))
+        } == true
         nativeSetLowRam(isLowRam)
         LowRamPrefs.packed = nativeLowRamOptions()
         // The slot. canvas takes the display's shape (3:2 on the KONKR, 16:9,

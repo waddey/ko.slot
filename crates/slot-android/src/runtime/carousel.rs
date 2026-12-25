@@ -81,7 +81,7 @@ impl Engine {
     }
 
     pub(super) fn low_ram_tier(&self) -> u8 {
-        self.settings.effective_low_ram_tier(device_low_ram())
+        self.settings.effective_low_ram_tier(auto_low_ram_tier())
     }
 
     /// (texture_cache_cap, idle_prefetch_cap, look_ahead, disk_fill_cap)

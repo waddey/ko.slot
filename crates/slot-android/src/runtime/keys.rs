@@ -675,6 +675,12 @@ impl Engine {
                         self.overlay = ShelfOverlay::SavesStates { row: 0 },
                     // RomM, after Saves & States (Siham 2026-11-16).
                     96 if row == LIBRARY_ROMM_ROW && !self.external_pending => self.open_romm(),
+                    // Platforms checklist (show/hide systems on shelves).
+                    96 if row == LIBRARY_PLATFORMS_ROW && !self.external_pending =>
+                        self.open_organizer_page(
+                            organizer_ui::OrgPage::HiddenSystems,
+                            ShelfOverlay::Library { row: LIBRARY_PLATFORMS_ROW },
+                        ),
                     // slot. Folder: slot.'s own page, its place and
                     // the lists it shares (beta16).
                     96 if row == LIBRARY_SLOT_ROW && !self.external_pending =>
@@ -684,7 +690,7 @@ impl Engine {
                         // ROM, BIOS, Refresh.
                         1 => Some(1),
                         2 => Some(4),
-                        5 => Some(2),
+                        r if r == LIBRARY_REFRESH_ROW => Some(2),
                         _ => None,
                     } {
                         UI_ACTION.lock().unwrap_or_else(|e| e.into_inner())
