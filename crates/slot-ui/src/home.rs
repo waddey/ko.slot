@@ -198,12 +198,19 @@ pub(crate) fn dense_opacity(m: HomeMould) -> Option<Arc<Vec<u8>>> {
     Some(Arc::new(rgba.iter().step_by(4).copied().collect()))
 }
 
+type DenseMaskCache = Mutex<HashMap<(HomeMould, u32), Arc<Vec<u8>>>>;
+static DENSE_MASK_CACHE: OnceLock<DenseMaskCache> = OnceLock::new();
+
+pub(crate) fn clear_dense_mask_cache() {
+    if let Some(cache) = DENSE_MASK_CACHE.get() {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
 /// The outline at panel density.
 pub(crate) fn dense_mask(m: HomeMould) -> Arc<Vec<u8>> {
-    type Cache = Mutex<HashMap<(HomeMould, u32), Arc<Vec<u8>>>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
     let key = (m, density::scale().to_bits());
-    let mut cache = CACHE.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = DENSE_MASK_CACHE.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
     cache
         .entry(key)
         .or_insert_with(|| {

@@ -700,7 +700,7 @@ fn every_screen_starts_with_lcd3x_on_a_fresh_install() {
     plain.home_bezels_off();
     assert_eq!(konkr, plain);
     let other=Settings::first_install_defaults_for_device(
-        Device { konkr: false, retroid_pocket_classic: false, three_two: false });
+        Device { konkr: false, retroid_pocket_classic: false, three_two: false, low_ram: false });
     for shader in [other.shader_gba, other.shader_gb, other.shader_gbc] {
         assert_eq!(shader, Shader::Lcd3x);
     }

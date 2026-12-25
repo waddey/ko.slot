@@ -1,6 +1,7 @@
 package fyi.slot.konkr
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioTrack
 import android.os.Handler
@@ -108,6 +109,8 @@ open class MainActivity : Activity() {
     external fun nativeSurfaceChanged(width: Int, height: Int)
     external fun nativeSetPanelSize(width: Int, height: Int)
     external fun nativeSetDevice(name: String, model: String)
+    external fun nativeSetLowRam(lowRam: Boolean)
+    external fun nativeLowRamOptions(): Int
     external fun nativeDrawFrame(vsyncFrameNs: Long)
     // Beta9 optional actual display present timestamp via EGL. Read-only.
     external fun nativeEglPresentationReset()
@@ -994,6 +997,9 @@ open class MainActivity : Activity() {
             "retroid_pocket_classic=$retroidPocketClassic")
         nativeConfigure(filesDir.absolutePath, applicationInfo.nativeLibraryDir, retroidPocketClassic)
         nativeSetDevice(SlotDevice.displayName(Build.MANUFACTURER, Build.MODEL), Build.MODEL)
+        val isLowRam = (getSystemService(ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+        nativeSetLowRam(isLowRam)
+        LowRamPrefs.packed = nativeLowRamOptions()
         // The slot. canvas takes the display's shape (3:2 on the KONKR, 16:9,
         // 4:3...) before the renderer builds its first face.
         windowManager.maximumWindowMetrics.bounds.let { panel ->
@@ -1348,6 +1354,34 @@ open class MainActivity : Activity() {
             }
             return true
         }
+        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
+            LowRamPrefs.packed = nativeLowRamOptions()
+            when (LowRamPrefs.extraKeysMode) {
+                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
+                    if (event.repeatCount == 0) {
+                        EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_MODE)
+                        warmedCandidate.set(null)
+                        nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, true)
+                        wakeCarouselRender()
+                    }
+                    return true
+                }
+                LowRamPrefs.EXTRA_KEYS_EJECT -> {
+                    if (event.repeatCount == 0) {
+                        warmedCandidate.set(null)
+                        wakeCarouselRender()
+                        if (nativeIsPlaying()) {
+                            nativeExitGame()
+                        } else {
+                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, true)
+                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, false)
+                        }
+                    }
+                    return true
+                }
+                else -> {}
+            }
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             onBackPressed()
             return true
@@ -1558,6 +1592,20 @@ open class MainActivity : Activity() {
                 nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, false)
             }
             return true
+        }
+        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
+            LowRamPrefs.packed = nativeLowRamOptions()
+            when (LowRamPrefs.extraKeysMode) {
+                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
+                    EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_MODE)
+                    warmedCandidate.set(null)
+                    wakeCarouselRender()
+                    nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, false)
+                    return true
+                }
+                LowRamPrefs.EXTRA_KEYS_EJECT -> return true
+                else -> {}
+            }
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) return true
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
@@ -1840,6 +1888,7 @@ open class MainActivity : Activity() {
         super.onResume()
         if (duplicate) return
         inFront = true
+        LowRamPrefs.packed = nativeLowRamOptions()
         reportTouchscreen()
         if (updateAfterPermission) {
             updateAfterPermission = false

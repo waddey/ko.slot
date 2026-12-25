@@ -53,15 +53,16 @@ internal object SlotUpdatePolicy {
         return false
     }
 
-    /** Releases are tagged vX.Y.Z on Baggio94/slot-for-android. */
-    private const val REPO = "slot-for-android"
+    /** Releases are tagged vX.Y.Z[-suffix] on waddey/slot-for-android-lowram. */
+    private const val OWNER = "waddey"
+    private const val REPO = "slot-for-android-lowram"
     private val TAG = Regex("""^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$""")
 
     fun releasePage(url: String): Boolean =
-        url.startsWith("https://github.com/Baggio94/$REPO/releases/")
+        url.startsWith("https://github.com/$OWNER/$REPO/releases/")
 
     fun assetPath(path: String): Boolean =
-        path.startsWith("/Baggio94/$REPO/releases/download/")
+        path.startsWith("/$OWNER/$REPO/releases/download/")
 
     /** The version a release tag names, or null for any other tag. */
     fun tagVersion(tag: String): String? = TAG.matchEntire(tag)?.groupValues?.get(1)

@@ -719,6 +719,29 @@ impl Engine {
                 self.rebuild_test_shelf();
                 self.persist_settings();
             }
+            203 => {
+                let now = self.settings.low_ram_mode % 4;
+                self.settings.low_ram_mode = if right { (now + 1) % 4 } else { (now + 3) % 4 };
+                let hw = device_low_ram();
+                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(hw), Ordering::Release);
+                crate::cart_disk_cache::set_compact(self.settings.effective_compact_labels(hw));
+                self.persist_settings();
+                set_message("Restart slot. for density change".into());
+            }
+            204 => {
+                let now = self.settings.compact_labels % 3;
+                self.settings.compact_labels = if right { (now + 1) % 3 } else { (now + 2) % 3 };
+                let hw = device_low_ram();
+                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(hw), Ordering::Release);
+                crate::cart_disk_cache::set_compact(self.settings.effective_compact_labels(hw));
+                self.persist_settings();
+            }
+            205 => {
+                let now = self.settings.extra_keys_mode % 3;
+                self.settings.extra_keys_mode = if right { (now + 1) % 3 } else { (now + 2) % 3 };
+                LOW_RAM_OPTIONS.store(self.settings.packed_low_ram_options(device_low_ram()), Ordering::Release);
+                self.persist_settings();
+            }
             58 if confirm => self.overlay = ShelfOverlay::InterfaceSettings { row: 0 },
             _ => {}
         }
@@ -733,10 +756,10 @@ impl Engine {
     /// The theme's grounds, bars, words and Default wallpapers on screen.
     pub(super) fn apply_appearance(&mut self) {
         menu_style::set_oled(self.settings.appearance.def().black);
-        self.upload_pending_bars(usize::MAX);
-        self.home_slot_faces=self.home_slot_themes[self.settings.appearance.bar_theme()];
-        self.slot_faces=Some(if self.settings.appearance.def().light { self.slot_light_faces }
-            else { self.slot_dark_faces });
+        let bar_theme = self.settings.appearance.bar_theme();
+        let light = self.settings.appearance.def().light;
+        self.home_slot_faces = self.ensure_home_slot_theme(bar_theme);
+        self.slot_faces = Some(self.ensure_slot_pair(light));
         self.recolour_footer_text();
         // Default's mosaics take the theme's colours.
         if self.settings.wallpaper.is_mosaic()

@@ -59,6 +59,9 @@ impl Engine {
                 0 => false, 1 => true,
                 _ => effective_settings.eject_save && !self.fresh_launch,
             };
+            if self.low_ram_tier() > 0 {
+                slot_ui::clear_dense_caches();
+            }
             match GameSession::open(Path::new(local), &core_file, &storage,
                 core, platform, wants_state,
                 rom_stem, effective_settings.gb_palettes.then(|| effective_settings.palette_name()),

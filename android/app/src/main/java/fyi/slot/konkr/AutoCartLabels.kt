@@ -508,7 +508,8 @@ internal object AutoCartLabels {
             }
             // Kept at up to three times the label's 1x size, so it stays
             // sharp on 3x panels; never enlarged past the source's own pixels.
-            val k = minOf(w.toFloat() / lw, h.toFloat() / lh).coerceIn(1f, 3f)
+            val maxScale = if (LowRamPrefs.compactLabels) 1.5f else 3f
+            val k = minOf(w.toFloat() / lw, h.toFloat() / lh).coerceIn(1f, maxScale)
             val tw = (lw * k).roundToInt()
             val th = (lh * k).roundToInt()
             val coverScale = maxOf(tw.toFloat() / w, th.toFloat() / h)

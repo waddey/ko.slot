@@ -8,13 +8,14 @@
 //! re-rendered at that size, never upscaled. At the default 1x every face is
 //! byte-for-byte what upstream Slot draws.
 use std::cell::Cell;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::plate::UndoFace;
 use crate::text::{self, Layout};
 use crate::CartFace;
 
 static SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0f32
+static SCALE_SET: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static LOCAL: Cell<Option<f32>> = const { Cell::new(None) };
@@ -25,6 +26,11 @@ thread_local! {
 pub fn set_scale(scale: f32) {
     let scale = if scale.is_finite() { scale.clamp(1.0, 4.0) } else { 1.0 };
     SCALE.store(scale.to_bits(), Ordering::Release);
+    SCALE_SET.store(true, Ordering::Release);
+}
+
+pub fn is_set() -> bool {
+    SCALE_SET.load(Ordering::Acquire)
 }
 
 /// Run `f` at `scale` on this thread only. For tests and offline exports.

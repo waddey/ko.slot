@@ -170,6 +170,30 @@ static REQUEST: Mutex<Option<String>> = Mutex::new(None);
 /// Settings > Systems > Android's options as MainAndroidGames reads them
 /// (settings::android_options).
 pub(crate) static ANDROID_OPTIONS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+/// Android ActivityManager.isLowRamDevice() reported from MainActivity.onCreate.
+pub(crate) static ANDROID_LOW_RAM: AtomicBool = AtomicBool::new(false);
+/// Packed low-RAM/compact-label/extra-keys bitfield read by Kotlin:
+/// bits 0..=1 tier (0/1/2), bit 2 compact labels, bits 3..=4 extra keys mode.
+pub(crate) static LOW_RAM_OPTIONS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// True when Android reports low-RAM or /proc/meminfo MemTotal <= 3.5 GiB.
+pub(crate) fn device_low_ram() -> bool {
+    if ANDROID_LOW_RAM.load(Ordering::Acquire) {
+        return true;
+    }
+    static MEM_LOW_RAM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *MEM_LOW_RAM.get_or_init(|| {
+        std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|txt| {
+                txt.lines()
+                    .find(|l| l.starts_with("MemTotal:"))
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .and_then(|v| v.parse::<u64>().ok())
+            })
+            .is_some_and(|kb| kb <= 3_600_000)
+    })
+}
 /// The Android game handed over starts afresh: A or the slot. button held
 /// as its cart went in (fresh_launch). MainAndroidGames takes it.
 pub(crate) static ANDROID_FRESH: AtomicBool = AtomicBool::new(false);
@@ -328,24 +352,14 @@ static RA_SURFACE_VISIBLE: AtomicBool = AtomicBool::new(false);
 // 60/120Hz GL draw. Only publish on actual status/progress changes.
 static RA_STATUS_KEY: AtomicU64 = AtomicU64::new(u64::MAX);
 const RA_NOTICE_LIMIT: usize = 8;
-// Low-RAM tuning for 3 GiB handhelds (e.g. Ayaneo Pocket Air Mini):
-// keep 48 prepared cartridge faces in the GLES LRU cache instead of 160.
-const CART_TEXTURE_CACHE_CAPACITY: usize = 48;
-
 /// Steps between two carts on a shelf that wraps around.
 fn cyclic_distance(a: usize, b: usize, len: usize) -> usize {
     if len == 0 { return 0; }
     let d = a.abs_diff(b) % len;
     d.min(len - d)
 }
-// Leave headroom for in-flight uploads and newly created collection racks.
-const CART_IDLE_PREFETCH_CAP: usize = 24;
-/// Carts asked for ahead of the screen while the shelf moves.
-const CART_LOOK_AHEAD: i32 = 3;
 /// The shelf at rest this long: its carts go into the disk cache.
 const DISK_FILL_AFTER: Duration = Duration::from_secs(3);
-/// Carts a disk fill covers (bounded for low-RAM devices).
-const DISK_FILL_CAP: usize = 500;
 const CART_IDLE_GRACE: Duration = Duration::from_millis(400);
 const CART_GPU_UPLOAD_BUDGET: Duration = Duration::from_millis(2);
 
@@ -699,7 +713,7 @@ enum ShelfOverlay {
     Apps,
 }
 
-const MENU_TEXT: [&str; 203] = [
+const MENU_TEXT: [&str; 206] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -908,6 +922,9 @@ const MENU_TEXT: [&str; 203] = [
     "In Recent Apps",                     // 200, Android: games in Android's recent apps
     "Slot Cap Press",                     // 201, Android: the slot cap pressed over a game
     "Slot Cap Hold",                      // 202, Android: the slot cap held, and SELECT+START
+    "Low-RAM Mode",                       // 203, Interface: Auto / Balanced / Ultra 1x / Off
+    "Compact Labels",                     // 204, Interface: Auto / On / Off
+    "Extra Keys",                         // 205, Interface: Ayaneo 753/754 mapping
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
@@ -963,7 +980,7 @@ fn test_carts() -> Vec<slot_store::Cart> {
 /// SETTING_VALUE_NAMES' "OFF".
 const OFF_VALUE: usize = 5;
 /// Every Settings value face, by index: setting_face gives these indices.
-const SETTING_VALUE_NAMES: [&str; 247] = ["2×", "3×", "4×", "6×", "ON", "OFF",
+const SETTING_VALUE_NAMES: [&str; 251] = ["2×", "3×", "4×", "6×", "ON", "OFF",
                               "LCD3x", "Grid", "Dot", "Simpletex",
                               "STANDARD", "RESPONSIVE", "1 FRAME", "2 FRAMES",
                               "DISPLAY SYNC", "TURBO A/B", "A/B",
@@ -1055,6 +1072,8 @@ const SETTING_VALUE_NAMES: [&str; 247] = ["2×", "3×", "4×", "6×", "ON", "OFF
                                // In Recent Apps' two (Siham 2026-12-11), then
                                // Slot Cap Press's NONE (3.5.0-rc1).
                                "KEEP OPEN", "CLOSE GAME", "OTHER APP", "SHOW", "HIDE", "NONE",
+                               // LOW_RAM_VALUES (ANDROID_VALUES + 6)
+                               "BALANCED", "ULTRA 1×", "SLOT CAP", "EJECT",
                                // CART_SHADOW_VALUES: Interface > Cart Shadow's levels after OFF.
                                "SOFT", "MEDIUM", "STRONG",
                                // RG Rotate (ROTATE_VALUES on): keep these 21 last.
@@ -1090,6 +1109,8 @@ const CRT_LINE_VALUES: usize = SPECIFIC_3_2_VALUES + 5;
 const PICO8_BEZEL_VALUES: usize = CRT_LINE_VALUES + 20;
 /// Settings > Systems > Android's values, after PICO-8's Palette.
 const ANDROID_VALUES: usize = PICO8_BEZEL_VALUES + 1;
+/// Low-RAM Mode / Extra Keys values right after ANDROID_VALUES' 6 entries.
+const LOW_RAM_VALUES: usize = ANDROID_VALUES + 6;
 /// SETTING_VALUE_NAMES' "SLOT.".
 const SLOT_VALUE: usize = 46;
 
@@ -1439,6 +1460,22 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
             if ANDROID_STATUS.load(Ordering::Acquire) & 1 != 0 {4} else {5},
         crate::settings::ANDROID_HOME_KEY =>
             if ANDROID_STATUS.load(Ordering::Acquire) & 2 != 0 {SLOT_VALUE} else {ANDROID_VALUES + 2},
+        LOW_RAM_MODE_KEY => match settings.low_ram_mode {
+            1 => LOW_RAM_VALUES,
+            2 => LOW_RAM_VALUES + 1,
+            3 => OFF_VALUE,
+            _ => 66,
+        },
+        COMPACT_LABELS_KEY => match settings.compact_labels {
+            1 => 4,
+            2 => OFF_VALUE,
+            _ => 66,
+        },
+        EXTRA_KEYS_KEY => match settings.extra_keys_mode {
+            1 => LOW_RAM_VALUES + 3,
+            2 => OFF_VALUE,
+            _ => LOW_RAM_VALUES + 2,
+        },
         crate::settings::VIGNETTE_NES_KEY..=crate::settings::CURVATURE_PCE_KEY => {
             let (platform, curve) = Settings::crt_platform(key)?;
             crt_line_value(scoped.crt_look(platform, curve))
@@ -1736,8 +1773,15 @@ fn settings_rows() -> &'static [usize] {
 /// Shelves (Scroll, Grid or Off), Status Bar (its page).
 /// 3.0 Test Shelf (156) left it in 3.0.0-lynxmini1: no test cart is left.
 /// Cart Shadow (189) left it in 3.3.0: always SOFT (Siham 2026-12-06).
-const INTERFACE_PAGE_ROWS: [usize; 6] = [85, 83, 86, 87, 177, 58];
-const INTERFACE_PAGE_KEYS: [usize; 6] = [18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX];
+const INTERFACE_PAGE_ROWS: [usize; 9] = [85, 83, 86, 87, 177, 58, 203, 204, 205];
+const INTERFACE_PAGE_KEYS: [usize; 9] = [
+    18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX,
+    LOW_RAM_MODE_KEY, COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
+];
+/// Interface > Low-RAM Mode, Compact Labels, Extra Keys.
+const LOW_RAM_MODE_KEY: usize = 210;
+const COMPACT_LABELS_KEY: usize = 211;
+const EXTRA_KEYS_KEY: usize = 212;
 /// Interface > Cart Shadow's value.
 const CART_SHADOW_KEY: usize = 177;
 /// Interface > Shelves' value.
@@ -2173,20 +2217,17 @@ struct Engine {
     shelf_name_faces: Vec<(slot_gfx::TexId, u32, u32)>,
     /// Live rear/front v1.7.0 slot textures. Always draw in proper depth order.
     slot_faces: Option<(slot_gfx::TexId, slot_gfx::TexId)>,
-    slot_dark_faces: (slot_gfx::TexId, slot_gfx::TexId),
+    slot_dark_faces: Option<(slot_gfx::TexId, slot_gfx::TexId)>,
     /// Every console's slot bar in the current appearance's bar theme.
     home_slot_faces: [(slot_gfx::TexId, slot_gfx::TexId); slot_ui::bitmaps::CONSOLE_SLOTS],
-    /// The console bars in the three bar themes, made once like slot.'s own.
-    home_slot_themes: [[(slot_gfx::TexId, slot_gfx::TexId); slot_ui::bitmaps::CONSOLE_SLOTS];
+    /// The console bars in the three bar themes, lazily loaded per theme.
+    home_slot_themes: [Option<[(slot_gfx::TexId, slot_gfx::TexId); slot_ui::bitmaps::CONSOLE_SLOTS]>;
         slot_ui::bitmaps::BAR_THEMES],
-    /// The other bar themes' console bars, uploaded after the first frames
-    /// (or at once when the theme changes): their texture and picture.
-    pending_bars: Vec<(slot_gfx::TexId, StartPicture)>,
     /// Whether the footer's clock and percent textures are inked black.
     footer_inked_dark: bool,
     /// What closes those slots' holes (none for the Famicom's open slot).
     home_closers: [Option<slot_ui::SlotCloser>; 4],
-    slot_light_faces: (slot_gfx::TexId, slot_gfx::TexId),
+    slot_light_faces: Option<(slot_gfx::TexId, slot_gfx::TexId)>,
     gb_bezel_tex: slot_gfx::TexId,
     gbc_bezel_tex: slot_gfx::TexId,
     /// The bezel fitted to the panel, and what it was fitted for (the
@@ -4553,7 +4594,6 @@ mod library_ui;
 mod lid;
 mod states_ui;
 mod launch;
-use startup::StartPicture;
 use carousel_delete::VIDEO_RACK;
 #[cfg(all(test, target_os = "linux"))]
 pub(crate) use bridge::exercise_session_graphics_recovery;

@@ -80,11 +80,21 @@ impl Engine {
         }
     }
 
-    pub(super) fn prepare_visible(&mut self) {
-        // The other themes' bars, four a frame once the shelf is up.
-        if !self.pending_bars.is_empty() && self.born.elapsed() >= Duration::from_millis(300) {
-            self.upload_pending_bars(4);
+    pub(super) fn low_ram_tier(&self) -> u8 {
+        self.settings.effective_low_ram_tier(device_low_ram())
+    }
+
+    /// (texture_cache_cap, idle_prefetch_cap, look_ahead, disk_fill_cap)
+    pub(super) fn cache_limits(&self) -> (usize, usize, i32, usize) {
+        match self.low_ram_tier() {
+            0 => (160, 120, 6, 2500),
+            2 => (32, 16, 2, 250),
+            _ => (48, 24, 3, 500),
         }
+    }
+
+    pub(super) fn prepare_visible(&mut self) {
+        let (cache_cap, idle_prefetch_cap, look_ahead, _disk_fill_cap) = self.cache_limits();
         // During scrolling cap uploads to one per frame and never work on
         // background disk tasks on the OpenGL thread.
         // A launch owns the CPU: an inserted cartridge stops the idle fill.
@@ -147,7 +157,7 @@ impl Engine {
                 }
                 continue
             }
-            let texture = if self.texture_cache.len() >= CART_TEXTURE_CACHE_CAPACITY {
+            let texture = if self.texture_cache.len() >= cache_cap {
                 // Pin selected +/- one cart from each nonempty shelf (up to
                 // 15 across GBA/GB/GBC/Recents/Favorites). Preserve warm art
                 // while the 96-face LRU bounds shared GPU memory.
@@ -233,7 +243,7 @@ impl Engine {
         }
         // While the shelf moves, the carts about to come on screen, the
         // way it goes (3.2 perf): their faces are ready when they arrive.
-        for index in self.shelves[shelf_id].coming(CART_LOOK_AHEAD) {
+        for index in self.shelves[shelf_id].coming(look_ahead) {
             if !priority.contains(&(shelf_id,index)) {
                 priority.push((shelf_id,index));
             }
@@ -273,13 +283,13 @@ impl Engine {
             for (sid,shelf) in self.shelves.iter().enumerate() {
                 let radius=if sid==shelf_id {80} else {16};
                 for index in shelf.around(radius) {
-                    if priority.len()>=CART_IDLE_PREFETCH_CAP {break}
+                    if priority.len()>=idle_prefetch_cap {break}
                     if listed.insert((sid,index)) {priority.push((sid,index));}
                 }
-                if priority.len()>=CART_IDLE_PREFETCH_CAP {break}
+                if priority.len()>=idle_prefetch_cap {break}
             }
         }
-        priority.truncate(CART_TEXTURE_CACHE_CAPACITY.saturating_sub(24));
+        priority.truncate(cache_cap.saturating_sub(24).max(8));
         // Cart Studio's library page: the carts it shows come first.
         let mut cells = self.cart_library_cells();
         if !cells.is_empty() {
@@ -287,7 +297,7 @@ impl Engine {
             cells.extend(rest);
             priority = cells;
         }
-        priority.truncate(CART_TEXTURE_CACHE_CAPACITY.saturating_sub(16));
+        priority.truncate(cache_cap.saturating_sub(16).max(8));
         // Library > RomM: its page's carts before anything else.
         let romm = if matches!(self.overlay, ShelfOverlay::Romm) { self.romm_render_wants() } else { Vec::new() };
         if !romm.is_empty() {
@@ -348,10 +358,11 @@ impl Engine {
     /// its label. One pass per library; a library of another size starts
     /// a new one. At most DISK_FILL_CAP carts.
     pub(super) fn fill_disk_cache(&mut self) {
+        let (_, _, _, disk_fill_cap) = self.cache_limits();
         let systems = Platform::ALL.len().min(self.shelves.len());
         let total: usize = self.shelves[..systems].iter().map(|shelf| shelf.carts.len()).sum();
         if total != self.disk_fill.2 { self.disk_fill = (0, 0, total, 0); }
-        while self.disk_fill.3 < total.min(DISK_FILL_CAP) {
+        while self.disk_fill.3 < total.min(disk_fill_cap) {
             let (sid, index, _, _) = self.disk_fill;
             if sid >= systems { self.disk_fill.3 = total; break; }
             let Some(cart) = self.shelves[sid].carts.get(index) else {

@@ -133,3 +133,11 @@ pub use ra_card::{ra_card_face, ra_card_width, ra_card_motion, ra_line_alpha, ra
     RA_BADGE, RA_BAR, RA_CARD_H, RA_PHASE_MS, RA_HOLD_MS, RA_TOTAL_MS, RA_FOLD_MS, RA_LINE_TOTAL_MS};
 pub use task_pill::{task_pill_face, task_pill_success_face, feedback_pill_face, hidden_badge_face, shelf_feedback_mix, FeedbackGlyph, FeedbackTone, TASK_PILL_H, FEEDBACK_PILL_H, FEEDBACK_TEXT_PX};
 pub use toast::{shader_toast_face, toast_box, toast_face, toast_rect, Toast};
+
+/// Releases cached dense CPU shell/mould bitmaps (rebuilt lazily on demand).
+/// Used when entering a game on low-RAM devices.
+pub fn clear_dense_caches() {
+    bitmaps::clear_dense_cache();
+    home_material::clear_cache();
+    home::clear_dense_mask_cache();
+}

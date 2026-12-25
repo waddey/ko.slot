@@ -2,6 +2,7 @@
 //! The renderer reads on background workers; a separate bounded writer stores
 //! new faces atomically. Cache corruption simply falls back to rerendering.
 use std::{fs, io::{self, Write}, path::{Path, PathBuf}, time::SystemTime};
+use std::sync::atomic::{AtomicBool, Ordering};
 use ring::digest::{digest, SHA256};
 use slot_store::Cart;
 use slot_ui::CartFace;
@@ -12,6 +13,14 @@ const MAX_FACE_BYTES: usize = 2 * 1024 * 1024;
 // two, and the rest were drawn again from their labels each time).
 const MAX_DISK_BYTES: u64 = 320 * 1024 * 1024;
 const MAX_DISK_FILES: usize = 3000;
+const MAX_DISK_BYTES_COMPACT: u64 = 96 * 1024 * 1024;
+const MAX_DISK_FILES_COMPACT: usize = 1000;
+
+static COMPACT_DISK_CACHE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn set_compact(on: bool) {
+    COMPACT_DISK_CACHE.store(on, Ordering::Release);
+}
 
 pub(crate) struct DiskCache {
     dir: PathBuf,
@@ -131,11 +140,16 @@ impl DiskCache {
             bytes=bytes.saturating_add(meta.len());
             entries.push((file.path(),meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),meta.len()));
         }
-        if entries.len()<=MAX_DISK_FILES && bytes<=MAX_DISK_BYTES {return}
+        let (max_files, max_bytes) = if COMPACT_DISK_CACHE.load(Ordering::Acquire) {
+            (MAX_DISK_FILES_COMPACT, MAX_DISK_BYTES_COMPACT)
+        } else {
+            (MAX_DISK_FILES, MAX_DISK_BYTES)
+        };
+        if entries.len()<=max_files && bytes<=max_bytes {return}
         entries.sort_by_key(|entry|entry.1);
         let mut count=entries.len();
         for (path,_,size) in entries {
-            if count<=MAX_DISK_FILES && bytes<=MAX_DISK_BYTES {break}
+            if count<=max_files && bytes<=max_bytes {break}
             if fs::remove_file(path).is_ok() {
                 count-=1;
                 bytes=bytes.saturating_sub(size);

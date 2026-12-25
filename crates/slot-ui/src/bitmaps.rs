@@ -357,20 +357,27 @@ const GBA_CLEAR_PNG: &[u8] = include_bytes!("../../../assets/gba_clear.png");
 const GB_CLEAR_PNG: &[u8] = include_bytes!("../../../assets/gb_neutral.png");
 const GBC_CLEAR_PNG: &[u8] = include_bytes!("../../../assets/gbc_clear.png");
 
+type DensePngCache = Mutex<HashMap<(usize, u32, u32, u32), Arc<Vec<u8>>>>;
+static DENSE_PNG_CACHE: OnceLock<DensePngCache> = OnceLock::new();
+
+pub fn clear_dense_cache() {
+    if let Some(cache) = DENSE_PNG_CACHE.get() {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
 /// A bundled PNG master at panel density: `px(w)` x `px(h)` texels for a
 /// `w` x `h` logical layer, filtered once from the master's own pixels
 /// (reduced from a 3x master, enlarged from a 1x one) and kept.
 pub(crate) fn dense_png(bytes: &'static [u8], w: u32, h: u32) -> Arc<Vec<u8>> {
-    type Cache = Mutex<HashMap<(usize, u32, u32, u32), Arc<Vec<u8>>>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
     let key = (bytes.as_ptr() as usize, w, h, crate::density::scale().to_bits());
-    if let Some(hit) = CACHE.get_or_init(Mutex::default).lock()
+    if let Some(hit) = DENSE_PNG_CACHE.get_or_init(Mutex::default).lock()
         .unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }
     let (tw, th) = (crate::density::px(w), crate::density::px(h));
     let rgba = Arc::new(crate::native_assets::png_at(bytes, tw, th));
-    CACHE.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+    DENSE_PNG_CACHE.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
         .insert(key, rgba.clone());
     rgba
 }

@@ -924,7 +924,13 @@ impl GameSession {
             rom_path: rom.to_path_buf(), rom_stem: rom_stem.to_owned(),
             save, rtc, manual_export_prefix, state, retroarch_export,
             gambatte_legacy_export, ring,
-            rewind: RewindThread::spawn(REWIND_BYTES), rewind_frames: 0,
+            rewind: RewindThread::spawn(
+                if (crate::runtime::LOW_RAM_OPTIONS.load(std::sync::atomic::Ordering::Acquire) & 3) > 0 {
+                    REWIND_BYTES_LOW_RAM
+                } else {
+                    REWIND_BYTES
+                }
+            ), rewind_frames: 0,
             frame_count: 0, palette_live, core_kind: which, core_runahead: 0,
             full_pad: matches!(platform, Platform::Snes | Platform::Md | Platform::Ws | Platform::NeoGeo),
             upright: which == Core::BeetleCygne && ws_upright(rom),

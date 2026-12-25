@@ -333,7 +333,8 @@ internal object HomeCartLabels {
                 cut = Bitmap.createBitmap(image, lx, ly, lw, lh)
                 image = cut
             }
-            val k = minOf(1f, LABEL_MAX.toFloat() / maxOf(image.width, image.height))
+            val maxSide = if (LowRamPrefs.compactLabels) 480 else LABEL_MAX
+            val k = minOf(1f, maxSide.toFloat() / maxOf(image.width, image.height))
             if (k < 1f) {
                 scaled = Bitmap.createScaledBitmap(image, (image.width * k).toInt().coerceAtLeast(1),
                     (image.height * k).toInt().coerceAtLeast(1), true)

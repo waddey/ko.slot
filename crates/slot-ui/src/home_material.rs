@@ -53,13 +53,20 @@ fn neutral(m: HomeMould, value: u8, in_well: bool) -> u8 {
     (128.0 + delta).round().clamp(24.0, 222.0) as u8
 }
 
+type FrontCache = Mutex<HashMap<(HomeMould, u32), Arc<Vec<u8>>>>;
+static FRONT_CACHE: OnceLock<FrontCache> = OnceLock::new();
+
+pub(crate) fn clear_cache() {
+    if let Some(cache) = FRONT_CACHE.get() {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
 /// Calibrated once per mould and panel density, shared by every colour/finish.
 /// No filter, random work or new texture is added to the animation frame loop.
 pub(crate) fn front(m: HomeMould) -> Arc<Vec<u8>> {
-    type Cache = Mutex<HashMap<(HomeMould, u32), Arc<Vec<u8>>>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
     let key = (m, density::scale().to_bits());
-    let cache = CACHE.get_or_init(Mutex::default);
+    let cache = FRONT_CACHE.get_or_init(Mutex::default);
     if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }

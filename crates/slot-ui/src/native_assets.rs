@@ -5,11 +5,15 @@
 pub const NATIVE_W: u32 = 960;
 pub const NATIVE_H: u32 = 640;
 
-/// Panel texels per Slot pixel: capped at 4/3 (KONKR density) so high-res
-/// 3 GiB handhelds don't multiply cartridge texture RAM by 2.25x+.
+/// Panel texels per Slot pixel: follow density::scale() verbatim once the
+/// runtime sets it (supporting 1.0x Ultra mode, 4/3 Balanced, or native).
+/// Otherwise default to 4/3 for offline tests.
 fn native_scale() -> f32 {
+    if crate::density::is_set() {
+        return crate::density::scale();
+    }
     let s = crate::density::scale();
-    if s > 1.0 { s.min(4.0 / 3.0) } else { 4.0 / 3.0 }
+    if s > 1.0 { s } else { 4.0 / 3.0 }
 }
 
 /// Full-canvas texture size at panel density (960x640 on the KONKR).
