@@ -66,6 +66,50 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                 runCatching { nativeOrganizerRequest(cmd.toString()) }
             }
         },
+        onConfirmHideGame = { title, onConfirmed ->
+            runCatching {
+                val dialog = SlotModalDialog(
+                    this,
+                    "HIDE GAME",
+                    "Hide \"$title\" from your shelves? You can restore hidden games anytime in Settings → Library.",
+                )
+                dialog.addButton("Keep Game") { dialog.dismiss() }
+                dialog.addButton("Hide Game") {
+                    dialog.dismiss()
+                    onConfirmed()
+                }
+                dialog.show()
+            }
+        },
+        onRestoreHiddenGames = {
+            organizerWorker.execute {
+                var restored = 0
+                runCatching {
+                    val raw = nativeOrganizerRequest("""{"action":"read"}""") ?: return@runCatching
+                    val arr = JSONObject(raw).optJSONObject("data")?.optJSONArray("hidden_games")
+                        ?: return@runCatching
+                    for (i in 0 until arr.length()) {
+                        val key = arr.optString(i).trim()
+                        if (key.isNotEmpty()) {
+                            val cmd = JSONObject().put("action", "hide_game").put("key", key).put("enabled", false)
+                            nativeOrganizerRequest(cmd.toString())
+                            restored++
+                        }
+                    }
+                }
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        val msg = if (restored > 0) "Restored $restored hidden game${if (restored == 1) "" else "s"}"
+                        else "No hidden games found"
+                        SlotToast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                        if (restored > 0) refreshLibrary()
+                    }
+                }
+            }
+        },
+        onThemeChangedExternal = {
+            rootFrame?.setBackgroundColor(ConsoleTheme.bg)
+        },
         onTogglePlatform = { platformKey, hideNow ->
             organizerWorker.execute {
                 val cmd = JSONObject().put("action", "hide_system").put("key", platformKey).put("enabled", hideNow)
@@ -158,10 +202,19 @@ private var pendingWarmUri: String? = null
 private var warmDebounceRun: Runnable? = null
 private var modernSelectHeld: Boolean = false
 private var modernStartHeld: Boolean = false
+private var kidSettingsHoldRun: Runnable? = null
 
 internal fun MainActivity.resetModernChordState() {
     modernSelectHeld = false
     modernStartHeld = false
+    kidSettingsHoldRun?.let { uiHandler.removeCallbacks(it) }
+    kidSettingsHoldRun = null
+}
+
+internal fun MainActivity.cancelPendingRomWarm() {
+    pendingWarmUri = null
+    warmDebounceRun?.let { uiHandler.removeCallbacks(it) }
+    warmDebounceRun = null
 }
 
 internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
@@ -182,14 +235,14 @@ internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
         }
     }
     warmDebounceRun = r
-    uiHandler.postDelayed(r, 350L)
+    uiHandler.postDelayed(r, 900L)
 }
 
 internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, fresh: Boolean) {
     val frame = rootFrame ?: return
-    pendingWarmUri = null
-    warmDebounceRun?.let { uiHandler.removeCallbacks(it) }
+    cancelPendingRomWarm()
     ConsoleStore.recordRecent(filesDir, entry.uri)
+    activeGameEntry = entry
     activeGamePlatform = entry.platform
     activeGameTitle = entry.displayTitle.ifBlank { entry.title }.ifBlank { entry.filename }
     glLaunchSerial++
@@ -198,6 +251,10 @@ internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, 
     glGameSessionActive = true
     glGameHasStarted = false
     resetModernChordState()
+
+    // Release home broadcast receivers & cached thumbnail bitmaps before starting core.
+    consoleShell?.pauseSystemMonitors()
+    consoleShell?.trimArtCache(clearAll = true)
 
     // Hide Kotlin home screen over pure black — clean transition straight into the core frame.
     frame.setBackgroundColor(0xFF000000.toInt())
@@ -282,6 +339,7 @@ internal fun MainActivity.returnToConsoleUi() {
     glLaunchStartedAt = 0L
     glLaunchUri = null
     resetModernChordState()
+    activeGameEntry = null
     activeGamePlatform = null
     activeGameTitle = ""
     rootFrame?.setBackgroundColor(ConsoleTheme.bg)
@@ -298,6 +356,7 @@ internal fun MainActivity.returnToConsoleUi() {
     consoleShell?.apply {
         refreshState()
         visibility = View.VISIBLE
+        if (resumed) resumeSystemMonitors()
         requestFocus()
     }
 }
@@ -309,12 +368,28 @@ internal fun MainActivity.showInGameMenu() {
         view.queueEvent { nativeSuspend() }
         view.onPause()
     }
+    uiHandler.removeCallbacks(rumblePulse)
+    stopRumble()
     stopAudio()
+    val restartEntry = activeGameEntry
     val menu = InGameMenuOverlay(
         context = this,
         gameTitle = activeGameTitle,
         platform = activeGamePlatform,
         onResume = { hideInGameMenu() },
+        onRestartGame = if (restartEntry != null) {
+            {
+                hideInGameMenu(resumeGame = true)
+                nativeExitGame()
+                wakeCarouselRender()
+                uiHandler.postDelayed({
+                    if (!isDestroyed && modernUiActive) {
+                        returnToConsoleUi()
+                        launchGameFromConsoleUi(restartEntry, fresh = true)
+                    }
+                }, 450L)
+            }
+        } else null,
         onOpenKeyMapper = {
             hideInGameMenu(resumeGame = false)
             val mapper = KeyMapperOverlay(
@@ -353,6 +428,8 @@ internal fun MainActivity.hideInGameMenu(resumeGame: Boolean = true) {
         view.onResume()
         view.queueEvent { nativePresentationResume() }
         wakeCarouselRender()
+        uiHandler.removeCallbacks(rumblePulse)
+        uiHandler.post(rumblePulse)
     }
 }
 
@@ -453,7 +530,13 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
             }
             return false // let EditText handle typing
         }
-        if (!pressed) return true
+        if (!pressed) {
+            if (effectiveCode == KeyEvent.KEYCODE_BUTTON_START || effectiveCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+                kidSettingsHoldRun?.let { uiHandler.removeCallbacks(it) }
+                kidSettingsHoldRun = null
+            }
+            return true
+        }
         // Allow smooth D-pad hold repeat on the home grid & overlays
         if (effectiveCode in setOf(
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -465,6 +548,20 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
         if (event.repeatCount > 0) return true
         val swap = ConsoleStore.isSwapAb(this)
         val action = keyEngine.matchUiAction(trigger, swapAb = swap)
+        // Kid-Safe Mode: require holding START for 1.5s to open Settings from the Home grid.
+        if (action == ConsoleAction.MENU && !shell.hasModalOpen() && ConsoleStore.isKidSafeMode(this)) {
+            kidSettingsHoldRun?.let { uiHandler.removeCallbacks(it) }
+            val holdRun = Runnable {
+                kidSettingsHoldRun = null
+                if (!isDestroyed && !glGameSessionActive && !shell.hasModalOpen()) {
+                    shell.openSettings()
+                }
+            }
+            kidSettingsHoldRun = holdRun
+            uiHandler.postDelayed(holdRun, 1500L)
+            SlotToast.makeText(this, "Kid-Safe Mode: Hold START (1.5s) for Settings", Toast.LENGTH_SHORT).show()
+            return true
+        }
         if (action != null && shell.handleAction(action)) return true
         return shell.handleKeyCode(effectiveCode)
     }

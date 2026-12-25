@@ -78,10 +78,11 @@ internal class KeyMapperOverlay(
     private val testHistory = TextView(context)
     private val recentEvents = ArrayDeque<String>()
     private var testExitKeyHeldAt = 0L
+    private var resetConfirmArmed = false
     private val testExitRun = Runnable {
         if (activeTab == Tab.TEST && testExitKeyHeldAt > 0L) {
             testExitKeyHeldAt = 0L
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            ConsoleTheme.hapticTick(this)
             switchTab(Tab.CONSOLE)
         }
     }
@@ -177,6 +178,7 @@ internal class KeyMapperOverlay(
         keyEngine.captureListener = null
         main.removeCallbacks(testExitRun)
         captureTimerRun?.let { main.removeCallbacks(it) }
+        main.removeCallbacksAndMessages(null)
         super.onDetachedFromWindow()
     }
 
@@ -190,6 +192,7 @@ internal class KeyMapperOverlay(
         if (activeTab == tab) return
         activeTab = tab
         selectedIndex = 0
+        resetConfirmArmed = false
         main.removeCallbacks(testExitRun)
         testExitKeyHeldAt = 0L
         renderActiveTab()
@@ -227,7 +230,7 @@ internal class KeyMapperOverlay(
     // --- TAB 1: SAFE BUTTON TESTER ---
     private fun renderTestTab() {
         val backLbl = ConsoleTheme.backGlyphName(context)
-        footerText.text = "Safe tester: buttons only light up here. Hold $backLbl or START (0.8s) to return."
+        footerText.text = "Press any button to test it safely. Hold $backLbl or START (0.8s) to go back."
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
@@ -510,12 +513,18 @@ internal class KeyMapperOverlay(
             setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
         }
         val resetAction = {
-            keyEngine.resetScope(ConsoleKeyEngine.GLOBAL_SCOPE)
-            renderActiveTab()
+            if (!resetConfirmArmed) {
+                resetConfirmArmed = true
+                renderActiveTab()
+            } else {
+                resetConfirmArmed = false
+                keyEngine.resetScope(ConsoleKeyEngine.GLOBAL_SCOPE)
+                renderActiveTab()
+            }
         }
         resetCard.setOnClickListener { resetAction() }
         resetCard.addView(TextView(context).apply {
-            text = "Reset All Shortcuts to Default"
+            text = if (resetConfirmArmed) "Press again to confirm Reset All Shortcuts" else "Reset All Shortcuts to Default"
             styleBody(13f, ConsoleTheme.danger, bold = true)
         })
         cardViews.add(Triple(resetCard, resetAction, {}))
@@ -633,7 +642,7 @@ internal class KeyMapperOverlay(
         val bind = captureTarget
         if (bind != null) {
             if (!cap.pressed || SystemClock.uptimeMillis() < captureArmedAt) return
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            ConsoleTheme.hapticTick(this)
             closeCaptureModal()
             bind(cap.trigger)
             controllerLine.text = "Assigned ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}"
@@ -691,7 +700,7 @@ internal class KeyMapperOverlay(
                 val step = if (activeTab == Tab.CONSOLE && selectedIndex >= 2) 2 else 1
                 if (selectedIndex >= step) {
                     selectedIndex -= step
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateCardFocus()
                 }
             }
@@ -703,7 +712,7 @@ internal class KeyMapperOverlay(
                 else cardViews.lastIndex
                 if (next > selectedIndex && next >= 0) {
                     selectedIndex = next
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateCardFocus()
                 }
             }
@@ -712,7 +721,7 @@ internal class KeyMapperOverlay(
             KeyTrigger.Axis(MotionEvent.AXIS_X, false) -> {
                 if (selectedIndex > 0) {
                     selectedIndex--
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateCardFocus()
                 }
             }
@@ -721,7 +730,7 @@ internal class KeyMapperOverlay(
             KeyTrigger.Axis(MotionEvent.AXIS_X, true) -> {
                 if (selectedIndex < cardViews.size - 1) {
                     selectedIndex++
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateCardFocus()
                 }
             }

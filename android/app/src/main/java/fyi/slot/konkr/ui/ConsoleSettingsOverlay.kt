@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -37,6 +37,7 @@ internal class ConsoleSettingsOverlay(
     private val onPickRomFolder: () -> Unit,
     private val onPickBiosFolder: () -> Unit,
     private val onRefreshLibrary: () -> Unit,
+    private val onRestoreHiddenGames: () -> Unit = {},
     private val onPickSaveFolder: () -> Unit,
     private val onPickStateFolder: () -> Unit,
     private val onTogglePlatform: (key: String, hideNow: Boolean) -> Unit,
@@ -94,6 +95,7 @@ internal class ConsoleSettingsOverlay(
     private var updateValView: TextView? = null
     private var updateProgressTrack: FrameLayout? = null
     private var updateProgressFill: View? = null
+    private var noteClearRun: Runnable? = null
 
     fun refreshControllers() {
         if (Cat.entries[activeCat] == Cat.CONTROLS) {
@@ -103,6 +105,9 @@ internal class ConsoleSettingsOverlay(
 
     override fun onDetachedFromWindow() {
         closeSpaceCapture()
+        noteClearRun?.let { removeCallbacks(it) }
+        noteClearRun = null
+        main.removeCallbacksAndMessages(null)
         super.onDetachedFromWindow()
     }
 
@@ -301,6 +306,10 @@ internal class ConsoleSettingsOverlay(
                 rightRows.add(SettingRow("Choose ROM Folder", "Select where your games live") { onClose(); onPickRomFolder() })
                 rightRows.add(SettingRow("Choose BIOS Folder", "Required for Neo Geo, Lynx, PICO-8") { onClose(); onPickBiosFolder() })
                 rightRows.add(SettingRow("Refresh Library", "Re-scan your ROM folder now") { onClose(); onRefreshLibrary() })
+                rightRows.add(SettingRow("Restore Hidden Games", "Bring back any games hidden from your shelves", "RESTORE", ConsoleTheme.accent) {
+                    onRestoreHiddenGames()
+                    note("Restoring hidden games…")
+                })
                 rightRows.add(SettingRow("Choose Save Folder", "Shared battery / SRAM folder") { onClose(); onPickSaveFolder() })
                 rightRows.add(SettingRow("Choose Save State Folder", "Shared state snapshots folder") { onClose(); onPickStateFolder() })
             }
@@ -494,6 +503,18 @@ internal class ConsoleSettingsOverlay(
                         note("Checking for updates…")
                     }
                 })
+                val kidSafe = ConsoleStore.isKidSafeMode(context)
+                rightRows.add(SettingRow(
+                    title = "Kid-Safe Mode",
+                    subtitle = "Hold START (1.5s) for Settings · hides Hide Game & Core switch",
+                    value = if (kidSafe) "ON" else "OFF",
+                    valueColor = if (kidSafe) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    val next = !kidSafe
+                    ConsoleStore.setKidSafeMode(context, next)
+                    note("Kid-Safe Mode: ${if (next) "ON" else "OFF"}")
+                    rebuildRight()
+                })
                 rightRows.add(SettingRow("RetroAchievements", "Sign in or manage achievement notices", "OPEN", ConsoleTheme.inkSecondary) {
                     onClose()
                     onOpenRa()
@@ -525,11 +546,15 @@ internal class ConsoleSettingsOverlay(
             textCol.addView(TextView(context).apply {
                 text = row.title
                 styleBody(13.5f, if (row.interactive) ConsoleTheme.ink else ConsoleTheme.inkSecondary, bold = true)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             })
             if (row.subtitle.isNotEmpty()) {
                 val subTv = TextView(context).apply {
                     text = row.subtitle
                     styleLabel(11f, ConsoleTheme.inkMuted)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
                     setPadding(0, dp(context, 2), 0, 0)
                 }
                 textCol.addView(subTv)
@@ -597,8 +622,14 @@ internal class ConsoleSettingsOverlay(
     }
 
     private fun note(msg: String) {
+        noteClearRun?.let { removeCallbacks(it) }
         statusNote.text = msg
-        postDelayed({ if (statusNote.text == msg) statusNote.text = "" }, 2600L)
+        val clear = Runnable {
+            noteClearRun = null
+            if (statusNote.text == msg) statusNote.text = ""
+        }
+        noteClearRun = clear
+        postDelayed(clear, 2600L)
     }
 
     private fun openSpaceCapture() {
@@ -693,13 +724,13 @@ internal class ConsoleSettingsOverlay(
                     if (activeCat > 0) {
                         activeCat--
                         selectedRow = 0
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        ConsoleTheme.hapticTick(this)
                         rebuildRail()
                         rebuildRight()
                     }
                 } else if (selectedRow > 0) {
                     selectedRow--
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateRightFocus()
                 }
                 return true
@@ -709,13 +740,13 @@ internal class ConsoleSettingsOverlay(
                     if (activeCat < Cat.entries.size - 1) {
                         activeCat++
                         selectedRow = 0
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        ConsoleTheme.hapticTick(this)
                         rebuildRail()
                         rebuildRight()
                     }
                 } else if (selectedRow < rightRows.size - 1) {
                     selectedRow++
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateRightFocus()
                 }
                 return true

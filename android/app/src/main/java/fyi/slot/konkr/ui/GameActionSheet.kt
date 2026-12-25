@@ -1,8 +1,8 @@
 package fyi.slot.konkr.ui
 
 import android.content.Context
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -24,6 +24,7 @@ internal class GameActionSheet(
     private val platform: String,
     private var isFavorite: Boolean,
     private val currentCore: String?,
+    private val kidSafe: Boolean = false,
     private val onPlay: (fresh: Boolean) -> Unit,
     private val onToggleFavorite: () -> Boolean,
     private val onSelectCore: ((String) -> Unit)?,
@@ -67,6 +68,7 @@ internal class GameActionSheet(
             text = title
             styleTitle(16.5f)
             maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         })
         textCol.addView(TextView(context).apply {
             text = ConsoleTheme.platformDisplayName(platform)
@@ -125,7 +127,7 @@ internal class GameActionSheet(
             rebuild()
         })
         val cores = Systems.row(platform)?.cores?.distinct().orEmpty()
-        if (cores.size > 1 && onSelectCore != null) {
+        if (!kidSafe && cores.size > 1 && onSelectCore != null) {
             val cur = activeCore ?: cores.first()
             items.add(ActionItem(R.drawable.ic_ui_sliders, "Emulator Core", cur.uppercase()) {
                 val nextIdx = (cores.indexOf(cur) + 1) % cores.size
@@ -135,7 +137,7 @@ internal class GameActionSheet(
                 rebuild()
             })
         }
-        if (onHide != null) {
+        if (!kidSafe && onHide != null) {
             items.add(ActionItem(R.drawable.ic_ui_close, "Hide Game", "", danger = true) {
                 onClose()
                 onHide.invoke()
@@ -189,7 +191,7 @@ internal class GameActionSheet(
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (selected > 0) {
                     selected--
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateFocus()
                 }
                 return true
@@ -197,7 +199,7 @@ internal class GameActionSheet(
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (selected < items.size - 1) {
                     selected++
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateFocus()
                 }
                 return true

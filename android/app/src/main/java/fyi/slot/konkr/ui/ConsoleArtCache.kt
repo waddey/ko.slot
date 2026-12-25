@@ -10,6 +10,7 @@ import android.util.LruCache
 import android.widget.ImageView
 import fyi.slot.konkr.CartLabelPaths
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.concurrent.Executors
 
@@ -26,6 +27,7 @@ internal class ConsoleArtCache(context: Context) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
     private val missing = Collections.synchronizedSet(HashSet<String>())
+    private val inFlight = Collections.synchronizedSet(HashSet<String>())
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newFixedThreadPool(2) { r ->
         Thread(r, "ko-slot-art").apply {
@@ -48,32 +50,44 @@ internal class ConsoleArtCache(context: Context) {
         imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
         imageView.setImageResource(ConsoleTheme.platformIcon(platform))
         imageView.imageTintList = android.content.res.ColorStateList.valueOf(fallbackColor)
-        if (uri in missing) return
+        if (uri in missing || !inFlight.add(uri)) return
 
-        executor.execute {
-            val bitmap = if (isApp) {
-                loadAppIcon(uri.removePrefix("android://"), 160)
-            } else {
-                val file = try {
-                    CartLabelPaths.file(filesDir, uri)
-                } catch (_: Exception) {
-                    null
+        val viewRef = WeakReference(imageView)
+        try {
+            executor.execute {
+                try {
+                    val before = viewRef.get()
+                    if (before == null || before.tag != uri) return@execute
+                    val bitmap = if (isApp) {
+                        loadAppIcon(uri.removePrefix("android://"), 160)
+                    } else {
+                        val file = try {
+                            CartLabelPaths.file(filesDir, uri)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (file == null || !file.isFile || file.length() <= 0L) null
+                        else decodeScaled(file, 240)
+                    }
+                    if (bitmap == null) {
+                        missing.add(uri)
+                        return@execute
+                    }
+                    cache.put(uri, bitmap)
+                    main.post {
+                        val target = viewRef.get()
+                        if (target != null && target.tag == uri && !bitmap.isRecycled) {
+                            target.imageTintList = null
+                            target.scaleType = if (isApp) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                            target.setImageBitmap(bitmap)
+                        }
+                    }
+                } finally {
+                    inFlight.remove(uri)
                 }
-                if (file == null || !file.isFile || file.length() <= 0L) null
-                else decodeScaled(file, 240)
             }
-            if (bitmap == null) {
-                missing.add(uri)
-                return@execute
-            }
-            cache.put(uri, bitmap)
-            main.post {
-                if (imageView.tag == uri && !bitmap.isRecycled) {
-                    imageView.imageTintList = null
-                    imageView.scaleType = if (isApp) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-                    imageView.setImageBitmap(bitmap)
-                }
-            }
+        } catch (_: Exception) {
+            inFlight.remove(uri)
         }
     }
 
@@ -115,12 +129,23 @@ internal class ConsoleArtCache(context: Context) {
         cache.remove(uri)
     }
 
+    fun trimToMemory(clearAll: Boolean) {
+        if (clearAll) {
+            cache.evictAll()
+        } else {
+            cache.trimToSize(maxBytes / 2)
+        }
+    }
+
     fun clear() {
         cache.evictAll()
         missing.clear()
+        inFlight.clear()
     }
 
     fun shutdown() {
+        main.removeCallbacksAndMessages(null)
+        inFlight.clear()
         executor.shutdownNow()
         cache.evictAll()
     }

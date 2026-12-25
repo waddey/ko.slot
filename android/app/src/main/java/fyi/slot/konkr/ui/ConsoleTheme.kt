@@ -8,6 +8,8 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -177,6 +179,12 @@ internal object ConsoleTheme {
 
     fun dpF(context: Context, value: Float): Float =
         value * context.resources.displayMetrics.density
+
+    fun hapticTick(view: View) {
+        if (ConsoleStore.isHapticEnabled(view.context)) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
 
     enum class ButtonRole {
         CONFIRM, BACK, OPTIONS, FAVORITE, L1, R1, L2, R2, START, SELECT, DPAD

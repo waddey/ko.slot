@@ -999,6 +999,7 @@ open class MainActivity : Activity() {
     internal var glLaunchStartedAt: Long = 0L
     internal var glLaunchSerial: Int = 0
     internal var glLaunchUri: String? = null
+    internal var activeGameEntry: RomLibrary.IndexEntry? = null
     internal var activeGamePlatform: String? = null
     internal var activeGameTitle: String = ""
     internal var startupSplash: View? = null
@@ -1843,14 +1844,21 @@ open class MainActivity : Activity() {
         pico8Worker.shutdownNow()
         raLoginWorker.shutdownNow()
         raSmartWorker.shutdownNow()
+        screenshotWorker.shutdownNow()
+        studioArtWorker.shutdownNow()
+        rommSync.shutdownNow()
         gameLoader.shutdownNow()
         // A save's copy under way finishes: never cut in the middle.
         saveExports.shutdown()
         romWarmWorker.shutdownNow()
         autoLabelsWorker.shutdownNow()
         androidGamesWorker.shutdownNow()
+        slotUpdater.onStatusChange = null
+        slotUpdater.onProgress = {}
+        cancelPendingRomWarm()
         uiHandler.removeCallbacks(pulse)
         uiHandler.removeCallbacks(rumblePulse)
+        uiHandler.removeCallbacksAndMessages(null)
         stopRumble()
         synchronized(raSmartForeground) { raSmartForeground.notifyAll() }
         if (::raAchievementOverlay.isInitialized) raAchievementOverlay.destroy()
@@ -1865,7 +1873,25 @@ open class MainActivity : Activity() {
     /** Paused by the Home Android sends for the RG Rotate's held middle
      *  button, which slot. (the home app) answers itself: no suspend, the
      *  eject carries on as smoothly as SELECT + START. */
-    internal var homeHoldPause = false
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            super.onTrimMemory(level)
+            if (duplicate) return
+            when {
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
+                    consoleShell?.trimArtCache(clearAll = true)
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ->
+                    consoleShell?.trimArtCache(clearAll = false)
+            }
+        }
+
+        override fun onLowMemory() {
+            super.onLowMemory()
+            if (!duplicate) consoleShell?.trimArtCache(clearAll = true)
+        }
+
+        internal var homeHoldPause = false
 
     override fun onPause() {
         if (duplicate) {
@@ -1916,7 +1942,9 @@ open class MainActivity : Activity() {
         stopRumble()
         stopSensors()
         carouselDozing = false
+        cancelPendingRomWarm()
         resetModernChordState()
+        consoleShell?.pauseSystemMonitors()
         consoleShell?.dismissKeyboard()
         // Rust nativeSuspend aborts discovery/linked play; never keep a
         // multicast lock across Android background sleep.
@@ -1990,7 +2018,9 @@ open class MainActivity : Activity() {
         if (!slotFolderResumedBefore) {
             // APPS' list and icons ready before it first opens, once the
             // start is over; none while a game plays (AppsCatalog).
-            uiHandler.postDelayed({ if (!isDestroyed) AppsCatalog.refresh(this) }, 10_000L)
+            if (!modernUiActive) {
+                uiHandler.postDelayed({ if (!isDestroyed) AppsCatalog.refresh(this) }, 10_000L)
+            }
             // At the start, the copy both ways begins at once: the games'
             // saves, states and settings never touch the shelf, and the rest
             // waits for the shelf (queueSecondary). The first game waited
@@ -2027,7 +2057,7 @@ open class MainActivity : Activity() {
             uiHandler.post(pulse)
             uiHandler.post(rumblePulse)
         }
-        if (::shelfStatus.isInitialized) shelfStatus.onResume()
+        if (!modernUiActive && ::shelfStatus.isInitialized) shelfStatus.onResume()
         if (::lidCover.isInitialized) lidCover.onResume()
         // Android's quick settings may return without a fresh onAvailable().
         // Waking a retry is safe even when no network is present.
@@ -2037,7 +2067,7 @@ open class MainActivity : Activity() {
             startRaSmartCache()
         }
         startAutoCartLabels()
-        refreshAndroidGames()
+        if (!modernUiActive) refreshAndroidGames()
         pushAndroidStatus()
         slotUpdater.onForeground()
         lastStatusPoll = -15000L
@@ -2049,6 +2079,7 @@ open class MainActivity : Activity() {
             updateDisplaySyncMode()
         }
         if (modernUiActive && !glGameSessionActive) {
+            consoleShell?.resumeSystemMonitors()
             consoleShell?.dismissKeyboard()
             consoleShell?.refreshState()
         }

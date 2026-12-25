@@ -51,7 +51,7 @@ internal object SlotToast {
             object : Toast(context.applicationContext) {
                 override fun show() {
                     if (context is MainActivity && context.nativeIsPlaying()) {
-                        overGame = this
+                        overGame = java.lang.ref.WeakReference(this)
                         overGameAt = android.os.SystemClock.uptimeMillis()
                     }
                     super.show()
@@ -68,15 +68,17 @@ internal object SlotToast {
     }
 
     /** The message last shown over a game, by Android. */
-    @Volatile private var overGame: Toast? = null
+    @Volatile private var overGame: java.lang.ref.WeakReference<Toast>? = null
     @Volatile private var overGameAt = 0L
 
     /** The game closed: its message doesn't stay over the shelf. One said
      *  as it closed (a save kept, a state not written) stays. */
     fun closeGameMessage() {
-        val toast = overGame ?: return
+        val toast = overGame?.get()
         overGame = null
-        if (android.os.SystemClock.uptimeMillis() - overGameAt >= 150L) toast.cancel()
+        if (toast != null && android.os.SystemClock.uptimeMillis() - overGameAt >= 150L) {
+            toast.cancel()
+        }
     }
 
     internal fun userMessage(raw: String): String {

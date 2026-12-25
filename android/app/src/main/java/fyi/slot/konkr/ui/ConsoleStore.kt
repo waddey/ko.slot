@@ -45,6 +45,7 @@ internal object ConsoleStore {
     private const val KEY_SPACE_KEY_TRIGGER = "space_key_trigger"
     private const val KEY_EXTRA_KEY_TRIGGERS = "extra_key_triggers"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_KID_SAFE_MODE = "kid_safe_mode"
 
     private const val FAVORITES_FILE = "konkr-favorites.json"
     private const val RECENTS_FILE = "konkr-recents.json"
@@ -170,6 +171,26 @@ internal object ConsoleStore {
         context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_THEME_MODE, mode.name).apply()
     }
+
+    fun isKidSafeMode(context: Context): Boolean =
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KID_SAFE_MODE, false)
+
+    fun setKidSafeMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_KID_SAFE_MODE, enabled).apply()
+    }
+
+    fun selectedCoreFor(filesDir: File, uri: String): String? = runCatching {
+        val file = File(File(filesDir, "Config"), "selected_core.ini")
+        if (!file.isFile) return null
+        val key = GameKeys.key(uri)
+        file.useLines(Charsets.UTF_8) { lines ->
+            lines.firstOrNull { it.substringBefore('=').trim() == key }
+                ?.substringAfter('=', "")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+    }.getOrNull()
 
     fun loadFavorites(filesDir: File): LinkedHashSet<String> = loadStringList(File(filesDir, FAVORITES_FILE))
     fun loadRecents(filesDir: File): List<String> = loadStringList(File(filesDir, RECENTS_FILE)).toList().take(20)
