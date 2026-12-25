@@ -6,7 +6,9 @@ import fyi.slot.konkr.input.ConsoleAction
 import fyi.slot.konkr.input.ConsoleKeyEngine
 import fyi.slot.konkr.input.KeyTrigger
 import fyi.slot.konkr.input.RetroButton
+import fyi.slot.konkr.ui.ConsoleTheme
 import fyi.slot.konkr.ui.ControllerProfile
+import fyi.slot.konkr.ui.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -108,9 +110,67 @@ class ConsoleKeyEngineTest {
             ConsoleKeyEngine.classifyProfile("Pro Controller", 0x057e, 0x2009, true),
         )
         assertEquals(
-            ControllerProfile.AYANEO,
+            ControllerProfile.NINTENDO,
+            ConsoleKeyEngine.classifyProfile("Retroid Pocket Gamepad", 0x2022, 0x3002, false),
+        )
+        assertEquals(
+            ControllerProfile.NINTENDO,
+            ConsoleKeyEngine.classifyProfile("Retrogame_Joypad", 0x0000, 0x0000, true),
+        )
+        assertEquals(
+            ControllerProfile.NINTENDO,
+            ConsoleKeyEngine.classifyProfile("8BitDo Pro 2", 0x2dc8, 0x6006, true),
+        )
+        assertEquals(
+            ControllerProfile.XBOX,
             ConsoleKeyEngine.classifyProfile("AYANEO Controller", 0x045e, 0x028e, false),
         )
+        assertEquals(
+            ControllerProfile.XBOX,
+            ConsoleKeyEngine.classifyProfile("AYN Odin 2", 0x0000, 0x0000, false),
+        )
+        assertEquals(
+            ControllerProfile.XBOX,
+            ConsoleKeyEngine.classifyProfile("GameSir G8+", 0x3537, 0x1010, true),
+        )
+        assertEquals(
+            ControllerProfile.XBOX,
+            ConsoleKeyEngine.classifyProfile("Steam Deck", 0x28de, 0x1205, false),
+        )
+        assertEquals(
+            ControllerProfile.XBOX,
+            ConsoleKeyEngine.classifyProfile("ROG Ally Gamepad", 0x0b05, 0x1abe, false),
+        )
+        assertEquals(
+            ControllerProfile.GENERIC,
+            ConsoleKeyEngine.classifyProfile("USB HID Gamepad", 0x1234, 0x5678, true),
+        )
+    }
+
+    @Test
+    fun formats_vendor_and_custom_key_labels_clearly() {
+        assertEquals("EXTRA 753", KeyTrigger.Key(753, 753).label())
+        assertEquals("EXTRA 754", KeyTrigger.Key(0, 754).label())
+        assertEquals("SCAN 812", KeyTrigger.Key(0, 812).label())
+        assertEquals("KEY 320", KeyTrigger.Key(320, 0).label())
+        assertEquals("F10", KeyTrigger.Key(KeyEvent.KEYCODE_F10, 0).label())
+        assertEquals("BTN 13", KeyTrigger.Key(KeyEvent.KEYCODE_BUTTON_13, 0).label())
+    }
+
+    @Test
+    fun theme_modes_apply_distinct_dark_amoled_and_light_palettes() {
+        ConsoleTheme.applyTheme(ThemeMode.AMOLED)
+        assertEquals(ThemeMode.AMOLED, ConsoleTheme.currentTheme)
+        assertEquals(0xFF000000.toInt(), ConsoleTheme.bg)
+
+        ConsoleTheme.applyTheme(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, ConsoleTheme.currentTheme)
+        assertEquals(0xFFF4F6FA.toInt(), ConsoleTheme.bg)
+        assertEquals(0xFF0F172A.toInt(), ConsoleTheme.ink)
+
+        ConsoleTheme.applyTheme(ThemeMode.DARK)
+        assertEquals(ThemeMode.DARK, ConsoleTheme.currentTheme)
+        assertEquals(0xFF0E1014.toInt(), ConsoleTheme.bg)
     }
 
     @Test

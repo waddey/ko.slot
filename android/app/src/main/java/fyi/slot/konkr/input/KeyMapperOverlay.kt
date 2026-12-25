@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -74,6 +75,8 @@ internal class KeyMapperOverlay(
     // Test tab live state
     private val testTiles = LinkedHashMap<String, TextView>()
     private val testReadout = TextView(context)
+    private val testHistory = TextView(context)
+    private val recentEvents = ArrayDeque<String>()
     private var testExitKeyHeldAt = 0L
     private val testExitRun = Runnable {
         if (activeTab == Tab.TEST && testExitKeyHeldAt > 0L) {
@@ -90,6 +93,7 @@ internal class KeyMapperOverlay(
     private var captureTarget: ((KeyTrigger) -> Unit)? = null
     private var captureReset: (() -> Unit)? = null
     private var captureTimerRun: Runnable? = null
+    private var captureArmedAt: Long = 0L
 
     init {
         setBackgroundColor(ConsoleTheme.bg)
@@ -264,9 +268,17 @@ internal class KeyMapperOverlay(
             styleLabel(12.5f, ConsoleTheme.accent, tabular = true)
             gravity = Gravity.CENTER
             background = ConsoleTheme.flatBox(context, ConsoleTheme.accentDim, 10f, ConsoleTheme.accent, 1f)
-            setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
+            setPadding(dp(context, 14), dp(context, 11), dp(context, 14), dp(context, 11))
         }
         box.addView(testReadout, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 10) })
+        testHistory.apply {
+            text = if (recentEvents.isEmpty()) "Recent events will appear here."
+            else recentEvents.joinToString("\n")
+            styleLabel(10.5f, ConsoleTheme.inkMuted, tabular = true)
+            gravity = Gravity.CENTER
+            setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 2))
+        }
+        box.addView(testHistory, LinearLayout.LayoutParams(-1, -2))
         contentFrame.addView(box, LayoutParams(-1, -1))
     }
 
@@ -552,6 +564,7 @@ internal class KeyMapperOverlay(
         closeCaptureModal()
         captureTarget = onBind
         captureReset = onReset
+        captureArmedAt = SystemClock.uptimeMillis() + 250L
 
         val veil = FrameLayout(context).apply {
             setBackgroundColor(ConsoleTheme.bgOverlay)
@@ -616,13 +629,14 @@ internal class KeyMapperOverlay(
     }
 
     private fun onCaptured(cap: CapturedInput) {
-        // 1. Safe Capture Modal active: capture the very next button press cleanly
+        // 1. Safe Capture Modal active: ignore accidental bounces within first 250ms
         val bind = captureTarget
         if (bind != null) {
-            if (!cap.pressed) return
+            if (!cap.pressed || SystemClock.uptimeMillis() < captureArmedAt) return
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             closeCaptureModal()
             bind(cap.trigger)
+            controllerLine.text = "Assigned ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}"
             return
         }
 
@@ -643,7 +657,11 @@ internal class KeyMapperOverlay(
                 val vidPid = android.view.InputDevice.getDevice(cap.deviceId)
                     ?.let { "  •  %04x:%04x".format(it.vendorId, it.productId) }
                     .orEmpty()
-                testReadout.text = "Pressed: ${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}  •  ${cap.deviceName}$vidPid"
+                val mappedTo = keyEngine.describeMapping(context, cap.trigger)
+                testReadout.text = "${cap.trigger.label()}  •  key=${cap.keyCode}  scan=${cap.scanCode}  •  $mappedTo"
+                recentEvents.addFirst("${cap.trigger.label()} (k=${cap.keyCode}, s=${cap.scanCode}) — ${cap.deviceName}$vidPid")
+                while (recentEvents.size > 3) recentEvents.removeLast()
+                testHistory.text = recentEvents.joinToString("\n")
                 if (cap.keyCode == KeyEvent.KEYCODE_BUTTON_START || cap.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
                     testExitKeyHeldAt = System.currentTimeMillis()
                     main.removeCallbacks(testExitRun)

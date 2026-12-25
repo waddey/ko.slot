@@ -7,13 +7,18 @@ import org.json.JSONArray
 import java.io.File
 import java.util.Locale
 
+internal enum class ThemeMode(val label: String) {
+    DARK("Dark"),
+    AMOLED("AMOLED Black"),
+    LIGHT("Light"),
+}
+
 internal enum class ControllerProfile(val label: String, val shortLabel: String) {
     AUTO("Auto-Detect", "AUTO"),
-    AYANEO("Ayaneo", "AYANEO"),
-    XBOX("Xbox", "XBOX"),
-    PLAYSTATION("PlayStation (PS4 / PS5)", "PS4/PS5"),
-    NINTENDO("Nintendo", "NINTENDO"),
-    GENERIC("Handheld / Generic", "GENERIC"),
+    XBOX("Xbox / PC (A·B·X·Y)", "XBOX"),
+    NINTENDO("Nintendo (B·A·Y·X)", "NINTENDO"),
+    PLAYSTATION("PlayStation (✕·○·□·△)", "PS4/PS5"),
+    GENERIC("Generic Handheld", "GENERIC"),
 }
 
 internal enum class SpaceKeyAction(val label: String) {
@@ -38,6 +43,8 @@ internal object ConsoleStore {
     private const val KEY_CONTROLLER_PROFILE = "controller_profile"
     private const val KEY_SPACE_KEY_ACTION = "space_key_action"
     private const val KEY_SPACE_KEY_TRIGGER = "space_key_trigger"
+    private const val KEY_EXTRA_KEY_TRIGGERS = "extra_key_triggers"
+    private const val KEY_THEME_MODE = "theme_mode"
 
     private const val FAVORITES_FILE = "konkr-favorites.json"
     private const val RECENTS_FILE = "konkr-recents.json"
@@ -84,6 +91,7 @@ internal object ConsoleStore {
     fun controllerProfile(context: Context): ControllerProfile {
         val raw = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
             .getString(KEY_CONTROLLER_PROFILE, ControllerProfile.AUTO.name)
+        if (raw == "AYANEO") return ControllerProfile.XBOX
         return ControllerProfile.entries.firstOrNull { it.name == raw } ?: ControllerProfile.AUTO
     }
 
@@ -111,14 +119,56 @@ internal object ConsoleStore {
     }
 
     fun spaceKeyTrigger(context: Context): String? =
-        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_SPACE_KEY_TRIGGER, null)?.takeIf { it.isNotBlank() }
+        extraKeyTriggers(context).firstOrNull()
 
     fun setSpaceKeyTrigger(context: Context, triggerId: String?) {
-        val ed = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
-        if (triggerId.isNullOrBlank()) ed.remove(KEY_SPACE_KEY_TRIGGER)
-        else ed.putString(KEY_SPACE_KEY_TRIGGER, triggerId)
-        ed.apply()
+        if (triggerId.isNullOrBlank()) clearExtraKeyTriggers(context)
+        else {
+            val prefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            prefs.edit()
+                .remove(KEY_SPACE_KEY_TRIGGER)
+                .putStringSet(KEY_EXTRA_KEY_TRIGGERS, setOf(triggerId))
+                .apply()
+        }
+    }
+
+    fun extraKeyTriggers(context: Context): LinkedHashSet<String> {
+        val prefs = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+        val out = LinkedHashSet<String>()
+        prefs.getStringSet(KEY_EXTRA_KEY_TRIGGERS, null)?.forEach {
+            if (!it.isNullOrBlank()) out.add(it)
+        }
+        val legacy = prefs.getString(KEY_SPACE_KEY_TRIGGER, null)
+        if (!legacy.isNullOrBlank()) out.add(legacy)
+        return out
+    }
+
+    fun addExtraKeyTrigger(context: Context, triggerId: String) {
+        if (triggerId.isBlank()) return
+        val next = extraKeyTriggers(context)
+        next.add(triggerId)
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_SPACE_KEY_TRIGGER)
+            .putStringSet(KEY_EXTRA_KEY_TRIGGERS, next)
+            .apply()
+    }
+
+    fun clearExtraKeyTriggers(context: Context) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_SPACE_KEY_TRIGGER)
+            .remove(KEY_EXTRA_KEY_TRIGGERS)
+            .apply()
+    }
+
+    fun themeMode(context: Context): ThemeMode {
+        val raw = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_THEME_MODE, ThemeMode.DARK.name)
+        return ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.DARK
+    }
+
+    fun setThemeMode(context: Context, mode: ThemeMode) {
+        context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_THEME_MODE, mode.name).apply()
     }
 
     fun loadFavorites(filesDir: File): LinkedHashSet<String> = loadStringList(File(filesDir, FAVORITES_FILE))

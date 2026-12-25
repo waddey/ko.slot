@@ -19,26 +19,104 @@ import fyi.slot.konkr.Systems
  * and tinted SVG VectorDrawable helpers for the full Kotlin console UI.
  */
 internal object ConsoleTheme {
-    // Palette: SteamOS / Analogue / Switch inspired Minimal Flat Dark
-    val bg: Int = Color.rgb(0x0E, 0x10, 0x14)
-    val bgOverlay: Int = Color.argb(0xD8, 0x0B, 0x0D, 0x11)
-    val surface: Int = Color.rgb(0x16, 0x19, 0x20)
-    val surfaceElevated: Int = Color.rgb(0x1D, 0x22, 0x2C)
-    val surfaceHover: Int = Color.rgb(0x23, 0x29, 0x35)
-    val border: Int = Color.rgb(0x25, 0x2B, 0x37)
-    val borderStrong: Int = Color.rgb(0x36, 0x3F, 0x50)
-    val focusFill: Int = Color.rgb(0x20, 0x28, 0x36)
-    val focusRing: Int = Color.rgb(0xE8, 0xEE, 0xF8)
-    val accent: Int = Color.rgb(0x38, 0xBD, 0xF8)
-    val accentDim: Int = Color.rgb(0x16, 0x2E, 0x3D)
+    private fun rgb(r: Int, g: Int, b: Int): Int = argb(0xFF, r, g, b)
+    private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
+        ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
 
-    val ink: Int = Color.rgb(0xF3, 0xF5, 0xF8)
-    val inkSecondary: Int = Color.rgb(0x94, 0xA0, 0xB4)
-    val inkMuted: Int = Color.rgb(0x62, 0x6E, 0x82)
+    @Volatile var currentTheme: ThemeMode = ThemeMode.DARK
+        private set
 
-    val success: Int = Color.rgb(0x34, 0xD3, 0x99)
-    val warning: Int = Color.rgb(0xFB, 0xBF, 0x24)
-    val danger: Int = Color.rgb(0xF8, 0x71, 0x71)
+    // Dynamic palette tokens: Dark (default) / AMOLED Black / Light
+    @Volatile var bg: Int = rgb(0x0E, 0x10, 0x14)
+    @Volatile var bgOverlay: Int = argb(0xD8, 0x0B, 0x0D, 0x11)
+    @Volatile var surface: Int = rgb(0x16, 0x19, 0x20)
+    @Volatile var surfaceElevated: Int = rgb(0x1D, 0x22, 0x2C)
+    @Volatile var surfaceHover: Int = rgb(0x23, 0x29, 0x35)
+    @Volatile var border: Int = rgb(0x25, 0x2B, 0x37)
+    @Volatile var borderStrong: Int = rgb(0x36, 0x3F, 0x50)
+    @Volatile var focusFill: Int = rgb(0x20, 0x28, 0x36)
+    @Volatile var focusRing: Int = rgb(0xE8, 0xEE, 0xF8)
+    @Volatile var accent: Int = rgb(0x38, 0xBD, 0xF8)
+    @Volatile var accentDim: Int = rgb(0x16, 0x2E, 0x3D)
+
+    @Volatile var ink: Int = rgb(0xF3, 0xF5, 0xF8)
+    @Volatile var cardTitleUnfocused: Int = rgb(0xD8, 0xDF, 0xEA)
+    @Volatile var inkSecondary: Int = rgb(0x94, 0xA0, 0xB4)
+    @Volatile var inkMuted: Int = rgb(0x62, 0x6E, 0x82)
+
+    @Volatile var success: Int = rgb(0x34, 0xD3, 0x99)
+    @Volatile var warning: Int = rgb(0xFB, 0xBF, 0x24)
+    @Volatile var danger: Int = rgb(0xF8, 0x71, 0x71)
+
+    fun syncTheme(context: Context) {
+        applyTheme(ConsoleStore.themeMode(context))
+    }
+
+    fun applyTheme(mode: ThemeMode) {
+        currentTheme = mode
+        when (mode) {
+            ThemeMode.DARK -> {
+                bg = rgb(0x0E, 0x10, 0x14)
+                bgOverlay = argb(0xD8, 0x0B, 0x0D, 0x11)
+                surface = rgb(0x16, 0x19, 0x20)
+                surfaceElevated = rgb(0x1D, 0x22, 0x2C)
+                surfaceHover = rgb(0x23, 0x29, 0x35)
+                border = rgb(0x25, 0x2B, 0x37)
+                borderStrong = rgb(0x36, 0x3F, 0x50)
+                focusFill = rgb(0x20, 0x28, 0x36)
+                focusRing = rgb(0xE8, 0xEE, 0xF8)
+                accent = rgb(0x38, 0xBD, 0xF8)
+                accentDim = rgb(0x16, 0x2E, 0x3D)
+                ink = rgb(0xF3, 0xF5, 0xF8)
+                cardTitleUnfocused = rgb(0xD8, 0xDF, 0xEA)
+                inkSecondary = rgb(0x94, 0xA0, 0xB4)
+                inkMuted = rgb(0x62, 0x6E, 0x82)
+                success = rgb(0x34, 0xD3, 0x99)
+                warning = rgb(0xFB, 0xBF, 0x24)
+                danger = rgb(0xF8, 0x71, 0x71)
+            }
+            ThemeMode.AMOLED -> {
+                bg = rgb(0x00, 0x00, 0x00)
+                bgOverlay = argb(0xE6, 0x00, 0x00, 0x00)
+                surface = rgb(0x0A, 0x0C, 0x10)
+                surfaceElevated = rgb(0x12, 0x16, 0x1E)
+                surfaceHover = rgb(0x18, 0x1D, 0x27)
+                border = rgb(0x1E, 0x24, 0x30)
+                borderStrong = rgb(0x2E, 0x37, 0x48)
+                focusFill = rgb(0x14, 0x1B, 0x26)
+                focusRing = rgb(0xFF, 0xFF, 0xFF)
+                accent = rgb(0x38, 0xBD, 0xF8)
+                accentDim = rgb(0x0B, 0x22, 0x30)
+                ink = rgb(0xFF, 0xFF, 0xFF)
+                cardTitleUnfocused = rgb(0xDC, 0xE3, 0xEE)
+                inkSecondary = rgb(0x9C, 0xA8, 0xBC)
+                inkMuted = rgb(0x66, 0x73, 0x88)
+                success = rgb(0x34, 0xD3, 0x99)
+                warning = rgb(0xFB, 0xBF, 0x24)
+                danger = rgb(0xF8, 0x71, 0x71)
+            }
+            ThemeMode.LIGHT -> {
+                bg = rgb(0xF4, 0xF6, 0xFA)
+                bgOverlay = argb(0xB8, 0x0F, 0x17, 0x2A)
+                surface = rgb(0xFF, 0xFF, 0xFF)
+                surfaceElevated = rgb(0xE9, 0xEE, 0xF6)
+                surfaceHover = rgb(0xDF, 0xE7, 0xF2)
+                border = rgb(0xD5, 0xDF, 0xEC)
+                borderStrong = rgb(0xB3, 0xC2, 0xD6)
+                focusFill = rgb(0xE3, 0xF0, 0xFC)
+                focusRing = rgb(0x0F, 0x17, 0x2A)
+                accent = rgb(0x02, 0x84, 0xC7)
+                accentDim = rgb(0xE0, 0xF2, 0xFE)
+                ink = rgb(0x0F, 0x17, 0x2A)
+                cardTitleUnfocused = rgb(0x1E, 0x29, 0x3B)
+                inkSecondary = rgb(0x47, 0x55, 0x69)
+                inkMuted = rgb(0x64, 0x74, 0x8B)
+                success = rgb(0x05, 0x96, 0x69)
+                warning = rgb(0xD9, 0x77, 0x06)
+                danger = rgb(0xDC, 0x26, 0x26)
+            }
+        }
+    }
 
     // Modern system variable sans-serif (zero extra font mmap RAM)
     private val tfRegular: Typeface by lazy { fontWithWeight(400) }
@@ -273,19 +351,22 @@ internal object ConsoleTheme {
         else -> R.drawable.ic_plat_generic
     }
 
-    fun platformAccent(key: String): Int = when (key) {
-        Systems.GBA -> Color.rgb(0x81, 0x8C, 0xF8)
-        Systems.GB -> Color.rgb(0xA3, 0xE6, 0x35)
-        Systems.GBC -> Color.rgb(0xFB, 0xBF, 0x24)
-        Systems.NES -> Color.rgb(0xF8, 0x71, 0x71)
-        Systems.SNES -> Color.rgb(0xA7, 0x8B, 0xFA)
-        Systems.MD -> Color.rgb(0x60, 0xA5, 0xFA)
-        Systems.SMS, Systems.GG -> Color.rgb(0x2D, 0xD4, 0xBF)
-        Systems.NEOGEO -> Color.rgb(0xFB, 0x92, 0x3C)
-        Systems.PCE -> Color.rgb(0xF4, 0x72, 0xB6)
-        Systems.PICO8 -> Color.rgb(0xFB, 0x71, 0x85)
-        SECTION_FAVORITES -> Color.rgb(0xFB, 0xBF, 0x24)
-        SECTION_APPS -> Color.rgb(0x34, 0xD3, 0x99)
-        else -> accent
+    fun platformAccent(key: String): Int {
+        val light = currentTheme == ThemeMode.LIGHT
+        return when (key) {
+            Systems.GBA -> if (light) Color.rgb(0x4F, 0x46, 0xE5) else Color.rgb(0x81, 0x8C, 0xF8)
+            Systems.GB -> if (light) Color.rgb(0x4D, 0x7C, 0x0F) else Color.rgb(0xA3, 0xE6, 0x35)
+            Systems.GBC -> if (light) Color.rgb(0xB4, 0x53, 0x09) else Color.rgb(0xFB, 0xBF, 0x24)
+            Systems.NES -> if (light) Color.rgb(0xDC, 0x26, 0x26) else Color.rgb(0xF8, 0x71, 0x71)
+            Systems.SNES -> if (light) Color.rgb(0x7C, 0x3A, 0xED) else Color.rgb(0xA7, 0x8B, 0xFA)
+            Systems.MD -> if (light) Color.rgb(0x25, 0x63, 0xEB) else Color.rgb(0x60, 0xA5, 0xFA)
+            Systems.SMS, Systems.GG -> if (light) Color.rgb(0x0D, 0x94, 0x88) else Color.rgb(0x2D, 0xD4, 0xBF)
+            Systems.NEOGEO -> if (light) Color.rgb(0xEA, 0x58, 0x0C) else Color.rgb(0xFB, 0x92, 0x3C)
+            Systems.PCE -> if (light) Color.rgb(0xDB, 0x27, 0x77) else Color.rgb(0xF4, 0x72, 0xB6)
+            Systems.PICO8 -> if (light) Color.rgb(0xE1, 0x1D, 0x48) else Color.rgb(0xFB, 0x71, 0x85)
+            SECTION_FAVORITES -> if (light) Color.rgb(0xD9, 0x77, 0x06) else Color.rgb(0xFB, 0xBF, 0x24)
+            SECTION_APPS -> if (light) Color.rgb(0x05, 0x96, 0x69) else Color.rgb(0x34, 0xD3, 0x99)
+            else -> accent
+        }
     }
 }

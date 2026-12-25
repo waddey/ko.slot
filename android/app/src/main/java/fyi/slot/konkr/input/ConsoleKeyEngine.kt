@@ -48,6 +48,10 @@ internal sealed class KeyTrigger {
                 KeyEvent.KEYCODE_BUTTON_MODE -> "MODE"
                 KeyEvent.KEYCODE_BUTTON_C -> "C"
                 KeyEvent.KEYCODE_BUTTON_Z -> "Z"
+                in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16 ->
+                    "BTN ${keyCode - KeyEvent.KEYCODE_BUTTON_1 + 1}"
+                in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 ->
+                    "F${keyCode - KeyEvent.KEYCODE_F1 + 1}"
                 KeyEvent.KEYCODE_DPAD_UP -> "D-UP"
                 KeyEvent.KEYCODE_DPAD_DOWN -> "D-DOWN"
                 KeyEvent.KEYCODE_DPAD_LEFT -> "D-LEFT"
@@ -55,10 +59,12 @@ internal sealed class KeyTrigger {
                 KeyEvent.KEYCODE_DPAD_CENTER -> "CENTER"
                 KeyEvent.KEYCODE_BACK -> "BACK"
                 KeyEvent.KEYCODE_ENTER -> "ENTER"
-                KeyEvent.KEYCODE_F10 -> "F10"
+                KeyEvent.KEYCODE_MENU -> "MENU"
+                KeyEvent.KEYCODE_SEARCH -> "SEARCH"
                 KeyEvent.KEYCODE_VOLUME_UP -> "VOL+"
                 KeyEvent.KEYCODE_VOLUME_DOWN -> "VOL-"
-                else -> KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").removePrefix("BUTTON_")
+                else -> if (keyCode > 280) "KEY $keyCode"
+                else KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_").removePrefix("BUTTON_")
             }
         }
     }
@@ -101,12 +107,10 @@ internal sealed class KeyTrigger {
         }
 
         fun fromKeyEvent(keyCode: Int, scanCode: Int): KeyTrigger =
-            if (keyCode in setOf(753, 754) || scanCode in setOf(753, 754)) {
+            if (keyCode == 0 || keyCode > 280 || scanCode in setOf(753, 754)) {
                 Key(if (keyCode > 0) keyCode else 0, scanCode)
-            } else if (keyCode > 0) {
-                Key(keyCode, 0)
             } else {
-                Key(0, scanCode)
+                Key(keyCode, 0)
             }
     }
 }
@@ -176,6 +180,7 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
         const val GLOBAL_SCOPE = "GLOBAL"
         const val ALL_CONSOLES_SCOPE = "ALL_CONSOLES"
         private const val PRESS_THRESHOLD = 0.42f
+        private const val CAPTURE_STICK_THRESHOLD = 0.72f
         private const val RELEASE_THRESHOLD = 0.24f
         private const val KEYMAP_SCHEMA_VERSION = 2
 
@@ -188,24 +193,45 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
             val lower = name.lowercase()
             if (vendorId == 0x054c || lower.contains("dualsense") || lower.contains("dualshock") ||
                 lower.contains("playstation") || lower.contains("ps4") || lower.contains("ps5") ||
+                lower.contains("ps3") || lower.contains("sixaxis") ||
                 (lower.contains("wireless controller") && !lower.contains("xbox") && vendorId != 0x045e)
             ) return ControllerProfile.PLAYSTATION
-            if (vendorId == 0x057e || lower.contains("nintendo") || lower.contains("pro controller") ||
-                lower.contains("joy-con") || lower.contains("switch")
+            if (vendorId == 0x057e || vendorId == 0x2dc8 || vendorId == 0x2022 ||
+                lower.contains("nintendo") || lower.contains("pro controller") ||
+                lower.contains("joy-con") || lower.contains("switch") ||
+                lower.contains("retroid") || lower.contains("anbernic") ||
+                lower.contains("retrogame_joypad") || lower.contains("powkiddy") ||
+                lower.contains("trimui") || lower.contains("miyoo") || lower.contains("moorechip") ||
+                lower.contains("rg35") || lower.contains("rg40") || lower.contains("rg55") ||
+                lower.contains("rg cube") || lower.contains("rg arc") ||
+                lower.contains("rg28") || lower.contains("rg50")
             ) return ControllerProfile.NINTENDO
-            if (lower.contains("ayaneo") || lower.contains("konkr") || lower.contains("pocket air") ||
+            if (vendorId == 0x045e || vendorId == 0x3537 || vendorId == 0x358a ||
+                vendorId == 0x1532 || vendorId == 0x046d || vendorId == 0x28de ||
+                vendorId == 0x0b05 || vendorId == 0x17ef ||
+                lower.contains("xbox") || lower.contains("x-box") || lower.contains("xinput") ||
+                lower.contains("ayaneo") || lower.contains("konkr") || lower.contains("pocket air") ||
                 lower.contains("pocket s") || lower.contains("pocket dmg") ||
-                lower.contains("pocket micro") || lower.contains("pocket evo")
-            ) return ControllerProfile.AYANEO
+                lower.contains("pocket micro") || lower.contains("pocket evo") ||
+                lower.contains("odin") || lower.contains("ayn") || lower.contains("gpd") ||
+                lower.contains("abxylute") || lower.contains("flydigi") ||
+                lower.contains("gulikit") || lower.contains("kingkong") ||
+                lower.contains("kishi") || lower.contains("gamesir") ||
+                lower.contains("backbone") || lower.contains("steam") ||
+                lower.contains("rog") || lower.contains("legion")
+            ) return ControllerProfile.XBOX
             val mfr = Build.MANUFACTURER.orEmpty()
             val model = Build.MODEL.orEmpty()
-            if (!external || (vendorId == 0x045e && productId == 0x028e)) {
-                if (mfr.contains("AYANEO", ignoreCase = true) || model.contains("AYANEO", ignoreCase = true) ||
-                    model.contains("Pocket Air", ignoreCase = true)
-                ) return ControllerProfile.AYANEO
-            }
-            if (vendorId == 0x045e || lower.contains("xbox") || lower.contains("x-box") || lower.contains("xinput")) {
-                return ControllerProfile.XBOX
+            if (!external) {
+                val host = "$mfr $model".lowercase()
+                if (host.contains("retroid") || host.contains("anbernic") ||
+                    host.contains("powkiddy") || host.contains("trimui") ||
+                    host.contains("miyoo") || host.contains("moorechip")
+                ) return ControllerProfile.NINTENDO
+                if (host.contains("ayaneo") || host.contains("ayn") || host.contains("gpd") ||
+                    host.contains("asus") || host.contains("lenovo") || host.contains("logitech") ||
+                    host.contains("abxylute") || host.contains("razer")
+                ) return ControllerProfile.XBOX
             }
             return ControllerProfile.GENERIC
         }
@@ -218,12 +244,14 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
             if (chosen != null && chosen.detectedProfile != ControllerProfile.GENERIC) {
                 return chosen.detectedProfile
             }
-            val mfr = Build.MANUFACTURER.orEmpty()
-            val model = Build.MODEL.orEmpty()
+            val host = "${Build.MANUFACTURER.orEmpty()} ${Build.MODEL.orEmpty()}".lowercase()
             return when {
-                mfr.contains("AYANEO", ignoreCase = true) || model.contains("AYANEO", ignoreCase = true) ||
-                    model.contains("Pocket Air", ignoreCase = true) -> ControllerProfile.AYANEO
-                mfr.contains("Nintendo", ignoreCase = true) -> ControllerProfile.NINTENDO
+                host.contains("retroid") || host.contains("anbernic") ||
+                    host.contains("powkiddy") || host.contains("trimui") ||
+                    host.contains("miyoo") || host.contains("moorechip") -> ControllerProfile.NINTENDO
+                host.contains("ayaneo") || host.contains("ayn") || host.contains("gpd") ||
+                    host.contains("asus") || host.contains("lenovo") || host.contains("logitech") ||
+                    host.contains("abxylute") || host.contains("razer") -> ControllerProfile.XBOX
                 else -> ControllerProfile.GENERIC
             }
         }
@@ -324,15 +352,41 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
     private val axisState = HashMap<Long, Int>()
     @Volatile
     private var lastAxisDpadAt: Long = 0L
+    @Volatile
+    private var lastDigitalTriggerAt: Long = 0L
+    @Volatile
+    private var lastAnalogTriggerAt: Long = 0L
 
     fun isRecentAxisDpad(): Boolean = (SystemClock.uptimeMillis() - lastAxisDpadAt) < 140L
 
-    /** Matches built-in Ayaneo Space keys (753/754) OR any custom key learned in Settings. */
+    /** Matches built-in extra keys (753/754) OR any custom keys learned in Settings. */
     fun isSpaceOrExtraKey(context: Context, keyCode: Int, event: KeyEvent): Boolean {
         if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) return true
-        val learned = ConsoleStore.spaceKeyTrigger(context) ?: return false
+        val learned = ConsoleStore.extraKeyTriggers(context)
+        if (learned.isEmpty()) return false
         val id = KeyTrigger.fromKeyEvent(keyCode, event.scanCode).id
-        return id == learned || (event.scanCode > 0 && "s:${event.scanCode}" == learned)
+        return id in learned || (event.scanCode > 0 && "s:${event.scanCode}" in learned)
+    }
+
+    /** Human-readable description of what ko.slot currently maps [trigger] to. */
+    fun describeMapping(context: Context, trigger: KeyTrigger): String {
+        val learned = ConsoleStore.extraKeyTriggers(context)
+        val isExtra = trigger.id in learned ||
+            (trigger is KeyTrigger.Key && (trigger.keyCode in setOf(753, 754) || trigger.scanCode in setOf(753, 754)))
+        if (isExtra) {
+            return "Extra Key → ${ConsoleStore.spaceKeyAction(context).label}"
+        }
+        val swap = ConsoleStore.isSwapAb(context)
+        val ui = matchUiAction(trigger, swapAb = swap)
+        if (ui != null) return "Home: ${ui.title}"
+        val game = matchInGameAction(trigger)
+        if (game != null) return "In-Game: ${game.title}"
+        val mapped = platformBindings[ALL_CONSOLES_SCOPE]?.get(trigger.id)
+        if (mapped != null) {
+            val btn = RetroButton.entries.firstOrNull { it.androidCode == mapped }?.title ?: "Key $mapped"
+            return "Game: $btn"
+        }
+        return "Unmapped"
     }
 
     init {
@@ -475,6 +529,11 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
     fun captureKeyEvent(event: KeyEvent): Boolean {
         val listener = captureListener ?: return false
         if (event.repeatCount > 0) return true
+        val now = SystemClock.uptimeMillis()
+        if ((event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)) {
+            if (now - lastAnalogTriggerAt < 90L) return true
+            lastDigitalTriggerAt = now
+        }
         if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0 &&
             event.keyCode in setOf(
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
@@ -498,31 +557,40 @@ internal class ConsoleKeyEngine(private val filesDir: File? = null) {
         val edges = ArrayList<Pair<KeyTrigger.Axis, Boolean>>(4)
         val deviceId = event.deviceId
         val device = event.device ?: return edges
+        val capturing = captureListener != null
+        val now = SystemClock.uptimeMillis()
         for (axis in TRACKED_AXES) {
             if (device.getMotionRange(axis) == null) continue
             val value = event.getAxisValue(axis)
             val key = (deviceId.toLong() shl 32) or (axis.toLong() and 0xffffffffL)
             val prev = axisState[key] ?: 0
+            val isStick = axis == MotionEvent.AXIS_X || axis == MotionEvent.AXIS_Y ||
+                axis == MotionEvent.AXIS_Z || axis == MotionEvent.AXIS_RZ
+            val threshold = if (capturing && isStick) CAPTURE_STICK_THRESHOLD else PRESS_THRESHOLD
             val next = if (axis in TRIGGER_AXES) {
                 when {
-                    prev == 0 && value >= PRESS_THRESHOLD -> 1
+                    prev == 0 && value >= threshold -> 1
                     prev == 1 && value <= RELEASE_THRESHOLD -> 0
                     else -> prev
                 }
             } else {
                 when {
-                    value >= PRESS_THRESHOLD -> 1
-                    value <= -PRESS_THRESHOLD -> -1
+                    value >= threshold -> 1
+                    value <= -threshold -> -1
                     kotlin.math.abs(value) <= RELEASE_THRESHOLD -> 0
                     else -> prev
                 }
             }
             if (next != prev) {
                 axisState[key] = next
+                if (axis in TRIGGER_AXES) {
+                    if (now - lastDigitalTriggerAt < 90L) continue
+                    lastAnalogTriggerAt = now
+                }
                 if (axis == MotionEvent.AXIS_HAT_X || axis == MotionEvent.AXIS_HAT_Y ||
                     axis == MotionEvent.AXIS_X || axis == MotionEvent.AXIS_Y
                 ) {
-                    lastAxisDpadAt = SystemClock.uptimeMillis()
+                    lastAxisDpadAt = now
                 }
                 if (prev == 1) edges.add(KeyTrigger.Axis(axis, true) to false)
                 if (prev == -1) edges.add(KeyTrigger.Axis(axis, false) to false)

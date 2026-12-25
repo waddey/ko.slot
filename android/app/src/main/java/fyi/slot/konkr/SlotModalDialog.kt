@@ -54,6 +54,7 @@ internal class SlotModalDialog(
 
         override fun dismiss() {
             closing = true
+            hideIme()
             super.dismiss()
         }
 
@@ -73,8 +74,7 @@ internal class SlotModalDialog(
                             ?.isVisible(WindowInsets.Type.ime()) == true
                         val focus = currentFocus
                         if (imeShown && focus is EditText) {
-                            (activity.getSystemService(Context.INPUT_METHOD_SERVICE)
-                                as? InputMethodManager)?.hideSoftInputFromWindow(focus.windowToken, 0)
+                            hideIme(focus)
                         } else dismiss()
                     }
                     return true
@@ -154,13 +154,26 @@ internal class SlotModalDialog(
     private fun focusTargets(): List<View> =
         (fields + buttons).filter { it.isEnabled && it.visibility == View.VISIBLE }
 
+    private fun hideIme(anchor: View? = dialog.currentFocus) {
+        dialog.window?.insetsController?.hide(WindowInsets.Type.ime())
+        val token = anchor?.windowToken ?: dialog.window?.decorView?.windowToken
+        if (token != null) {
+            (activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? InputMethodManager)?.hideSoftInputFromWindow(token, 0)
+        }
+    }
+
     private fun moveFocus(delta: Int) {
         val items = focusTargets()
         if (items.isEmpty()) return
-        val active = items.indexOf(dialog.currentFocus)
+        val prev = dialog.currentFocus
+        val active = items.indexOf(prev)
         val next = if (active < 0) 0
             else (active + delta + items.size) % items.size
         val target = items[next]
+        if (prev is EditText && target !is EditText) {
+            hideIme(prev)
+        }
         target.requestFocus()
         if (next == 0) {
             scroll.post { scroll.smoothScrollTo(0, 0) }

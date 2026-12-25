@@ -24,28 +24,21 @@ import java.util.Locale
  * intentionally remain owned by Android / upstream Studio.
  */
 internal object SlotUi {
-    val background: Int = ConsoleTheme.bg
-    @Volatile var menuBackground: Int = ConsoleTheme.bg
-        private set
-    val surface: Int = ConsoleTheme.surface
-    @Volatile var selected: Int = ConsoleTheme.focusFill
-        private set
-    val ink: Int = ConsoleTheme.ink
-    val muted: Int = ConsoleTheme.inkSecondary
-    val rule: Int = ConsoleTheme.border
-    val accent: Int = ConsoleTheme.accent
-    val error: Int = ConsoleTheme.danger
+    val background: Int get() = ConsoleTheme.bg
+    val menuBackground: Int get() = ConsoleTheme.bg
+    val surface: Int get() = ConsoleTheme.surface
+    val selected: Int get() = ConsoleTheme.focusFill
+    val ink: Int get() = ConsoleTheme.ink
+    val muted: Int get() = ConsoleTheme.inkSecondary
+    val rule: Int get() = ConsoleTheme.border
+    val accent: Int get() = ConsoleTheme.accent
+    val error: Int get() = ConsoleTheme.danger
 
-    @Volatile var menuInk: Int = ink
-        private set
-    @Volatile var menuMuted: Int = muted
-        private set
-    @Volatile var menuRule: Int = rule
-        private set
-    @Volatile var menuSurface: Int = surface
-        private set
-    @Volatile var menuField: Int = ConsoleTheme.surfaceElevated
-        private set
+    val menuInk: Int get() = ConsoleTheme.ink
+    val menuMuted: Int get() = ConsoleTheme.inkSecondary
+    val menuRule: Int get() = ConsoleTheme.border
+    val menuSurface: Int get() = ConsoleTheme.surface
+    val menuField: Int get() = ConsoleTheme.surfaceElevated
     @Volatile var menuInkFilter: android.graphics.ColorFilter? = null
         private set
 
@@ -61,15 +54,8 @@ internal object SlotUi {
         (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
         (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt())
 
-    /** Retained for compatibility with Rust palette notifications; Minimal Flat Dark stays consistent. */
+    /** Retained for compatibility with Rust palette notifications; follows ConsoleTheme mode. */
     fun updateMenuPalette(@Suppress("UNUSED_PARAMETER") packed: Long, @Suppress("UNUSED_PARAMETER") darkInk: Int = -1) {
-        menuBackground = ConsoleTheme.bg
-        selected = ConsoleTheme.focusFill
-        menuInk = ConsoleTheme.ink
-        menuMuted = ConsoleTheme.inkSecondary
-        menuRule = ConsoleTheme.border
-        menuSurface = ConsoleTheme.surface
-        menuField = ConsoleTheme.surfaceElevated
         menuInkFilter = null
     }
 

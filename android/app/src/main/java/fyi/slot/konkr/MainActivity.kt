@@ -1286,6 +1286,10 @@ open class MainActivity : Activity() {
         }
         mountConsoleUi(frame)
         setContentView(frame)
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        )
         immersive()
         if (!cleanSignOut) {
             uiHandler.postDelayed({
@@ -1886,6 +1890,7 @@ open class MainActivity : Activity() {
         stopRumble()
         stopSensors()
         carouselDozing = false
+        consoleShell?.dismissKeyboard()
         // Rust nativeSuspend aborts discovery/linked play; never keep a
         // multicast lock across Android background sleep.
         releaseLinkMulticast()
@@ -2017,6 +2022,7 @@ open class MainActivity : Activity() {
             updateDisplaySyncMode()
         }
         if (modernUiActive && !glGameSessionActive) {
+            consoleShell?.dismissKeyboard()
             consoleShell?.refreshState()
         }
         immersive()

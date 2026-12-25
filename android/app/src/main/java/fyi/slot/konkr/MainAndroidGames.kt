@@ -65,7 +65,7 @@ private fun MainActivity.askBackToSlot(uri: String) {
     var choice = 0
     val askedAt = android.os.SystemClock.elapsedRealtime()
     val dialog = try {
-        SlotModalDialog(this, "BACK TO SLOT.",
+        SlotModalDialog(this, "BACK TO KO.SLOT",
             "To come back to slot. from Android games with the slot. button or SELECT + START, " +
                 "turn on Back to slot. in Android's accessibility settings.",
             onDismiss = {

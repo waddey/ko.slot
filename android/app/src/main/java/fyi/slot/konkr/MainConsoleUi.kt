@@ -35,6 +35,7 @@ private val organizerWorker = Executors.newSingleThreadExecutor { r ->
 }
 
 internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
+    ConsoleTheme.syncTheme(this)
     ConsoleTheme.syncScale(this)
     val shell = ConsoleShellView(
         context = this,
@@ -389,8 +390,18 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
     val shell = consoleShell
     if (!glGameSessionActive && shell != null) {
         if (shell.isSearchFocused()) {
-            if (pressed && (effectiveCode == KeyEvent.KEYCODE_BACK || effectiveCode == KeyEvent.KEYCODE_BUTTON_B ||
-                    effectiveCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            if (pressed && effectiveCode in setOf(
+                    KeyEvent.KEYCODE_BACK,
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_UP,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_BUTTON_L1,
+                    KeyEvent.KEYCODE_BUTTON_R1,
+                    KeyEvent.KEYCODE_BUTTON_START,
+                    KeyEvent.KEYCODE_BUTTON_A,
+                )
+            ) {
                 shell.handleKeyCode(effectiveCode)
                 return true
             }

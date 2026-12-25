@@ -3,6 +3,7 @@ package fyi.slot.konkr.ui
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -41,6 +42,7 @@ internal class ConsoleSettingsOverlay(
     private val onTogglePlatform: (key: String, hideNow: Boolean) -> Unit,
     private val onOpenKeyMapper: () -> Unit,
     private val onDisplayScaleChanged: () -> Unit = {},
+    private val onThemeChanged: () -> Unit = {},
     private val onUiPrefsChanged: () -> Unit = {},
     private val onClearArtCache: () -> Unit,
     private val onCheckUpdates: () -> Unit,
@@ -78,6 +80,10 @@ internal class ConsoleSettingsOverlay(
     private val rightHeading = TextView(context)
     private val statusNote = TextView(context)
     private val footer = LinearLayout(context)
+    private val headerIcon: ImageView
+    private val headerTitle: TextView
+    private val rail: LinearLayout
+    private val rightPane: LinearLayout
     private val main = Handler(Looper.getMainLooper())
     private var spaceCaptureModal: View? = null
     private var spaceCaptureTimeout: Runnable? = null
@@ -119,12 +125,14 @@ internal class ConsoleSettingsOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_settings, 21, ConsoleTheme.accent))
-        header.addView(TextView(context).apply {
+        headerIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_settings, 21, ConsoleTheme.accent)
+        header.addView(headerIcon)
+        headerTitle = TextView(context).apply {
             text = "Settings"
             styleTitle(19f)
             setPadding(dp(context, 10), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        header.addView(headerTitle, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(statusNote.apply {
             styleLabel(11f, ConsoleTheme.success)
         })
@@ -132,7 +140,7 @@ internal class ConsoleSettingsOverlay(
 
         // 2-pane body
         val body = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val rail = LinearLayout(context).apply {
+        rail = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
             setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
@@ -161,7 +169,7 @@ internal class ConsoleSettingsOverlay(
         }
         body.addView(rail, LinearLayout.LayoutParams(dp(context, 210), -1).apply { rightMargin = dp(context, 16) })
 
-        val rightPane = LinearLayout(context).apply {
+        rightPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
             setPadding(dp(context, 18), dp(context, 14), dp(context, 18), dp(context, 14))
@@ -193,6 +201,19 @@ internal class ConsoleSettingsOverlay(
 
         rebuildRail()
         rebuildRight()
+    }
+
+    fun applyTheme() {
+        setBackgroundColor(ConsoleTheme.bg)
+        headerIcon.imageTintList = android.content.res.ColorStateList.valueOf(ConsoleTheme.accent)
+        headerTitle.setTextColor(ConsoleTheme.ink)
+        statusNote.setTextColor(ConsoleTheme.success)
+        rail.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
+        rightPane.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
+        rightHeading.setTextColor(ConsoleTheme.ink)
+        rebuildRail()
+        rebuildRight()
+        rebuildFooter()
     }
 
     private fun rebuildFooter() {
@@ -274,8 +295,9 @@ internal class ConsoleSettingsOverlay(
                 val swap = ConsoleStore.isSwapAb(context)
                 val haptics = ConsoleStore.isHapticEnabled(context)
                 val spaceAction = ConsoleStore.spaceKeyAction(context)
-                val learnedSpace = ConsoleStore.spaceKeyTrigger(context)
-                    ?.let { KeyTrigger.parse(it)?.label() } ?: "753 / 754"
+                val extraList = ConsoleStore.extraKeyTriggers(context)
+                val extraSummary = if (extraList.isEmpty()) "Default"
+                else extraList.mapNotNull { KeyTrigger.parse(it)?.label() }.joinToString(", ")
                 val isXbox = keyEngine.isXboxLayout(ConsoleKeyEngine.ALL_CONSOLES_SCOPE)
 
                 rightRows.add(SettingRow(
@@ -306,21 +328,21 @@ internal class ConsoleSettingsOverlay(
                     rebuildRight()
                 })
                 rightRows.add(SettingRow(
-                    title = "Ayaneo Space / Extra Key Action",
-                    subtitle = "Applies to Ayaneo Space (753/754) and learned extra key",
+                    title = "Extra / Quick Key Action",
+                    subtitle = "Applies to built-in handheld extra keys & learned buttons",
                     value = spaceAction.label,
                     valueColor = ConsoleTheme.accent,
                 ) {
                     val entries = SpaceKeyAction.entries
                     val next = entries[(entries.indexOf(spaceAction) + 1) % entries.size]
                     ConsoleStore.setSpaceKeyAction(context, next)
-                    note("Space key: ${next.label}")
+                    note("Extra key: ${next.label}")
                     rebuildRight()
                 })
                 rightRows.add(SettingRow(
-                    title = "Detect Space / Extra Key",
-                    subtitle = "Press your handheld's Space or extra button once to learn it",
-                    value = learnedSpace,
+                    title = "Assign Extra / Quick Key",
+                    subtitle = "Press any handheld paddle, menu, or custom button to add it",
+                    value = extraSummary,
                     valueColor = ConsoleTheme.success,
                 ) {
                     openSpaceCapture()
@@ -359,8 +381,25 @@ internal class ConsoleSettingsOverlay(
                 }
             }
             Cat.DISPLAY -> {
+                val themeMode = ConsoleStore.themeMode(context)
                 val scaleStep = ConsoleStore.uiScaleStep(context)
                 val (ramMb, tier) = ConsoleStore.ramSummary()
+                rightRows.add(
+                    SettingRow(
+                        title = "Theme",
+                        subtitle = "Choose Dark, true-black AMOLED, or crisp Light mode",
+                        value = themeMode.label,
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val modes = ThemeMode.entries
+                        val next = modes[(modes.indexOf(themeMode) + 1) % modes.size]
+                        ConsoleStore.setThemeMode(context, next)
+                        ConsoleTheme.syncTheme(context)
+                        onThemeChanged()
+                        applyTheme()
+                        note("Theme: ${next.label}")
+                    }
+                )
                 rightRows.add(
                     SettingRow(
                         title = "Display & Icon Size",
@@ -509,7 +548,7 @@ internal class ConsoleSettingsOverlay(
             styleLabel(10.5f, ConsoleTheme.accent)
         })
         box.addView(TextView(context).apply {
-            text = "Press your Ayaneo Space or extra button now"
+            text = "Press your handheld's extra or quick button"
             styleTitle(17f)
             gravity = Gravity.CENTER
             setPadding(0, dp(context, 8), 0, dp(context, 4))
@@ -533,9 +572,9 @@ internal class ConsoleSettingsOverlay(
             background = ConsoleTheme.pillBg(context, ConsoleTheme.surfaceElevated, ConsoleTheme.danger, 1f)
             setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
             setOnClickListener {
-                ConsoleStore.setSpaceKeyTrigger(context, null)
+                ConsoleStore.clearExtraKeyTriggers(context)
                 closeSpaceCapture()
-                note("Space key reset to default (753 / 754)")
+                note("Extra keys reset to default")
                 rebuildRight()
             }
         })
@@ -544,12 +583,13 @@ internal class ConsoleSettingsOverlay(
         spaceCaptureModal = veil
         addView(veil, LayoutParams(-1, -1))
 
+        val armedAt = SystemClock.uptimeMillis() + 250L
         keyEngine.captureListener = { cap ->
-            if (cap.pressed) {
+            if (cap.pressed && SystemClock.uptimeMillis() >= armedAt) {
                 main.post {
-                    ConsoleStore.setSpaceKeyTrigger(context, cap.trigger.id)
+                    ConsoleStore.addExtraKeyTrigger(context, cap.trigger.id)
                     closeSpaceCapture()
-                    note("Learned Space key: ${cap.trigger.label()} (k=${cap.keyCode} s=${cap.scanCode})")
+                    note("Added extra key: ${cap.trigger.label()} (k=${cap.keyCode} s=${cap.scanCode})")
                     rebuildRight()
                 }
             }

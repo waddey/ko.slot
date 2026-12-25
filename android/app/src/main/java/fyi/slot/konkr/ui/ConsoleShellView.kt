@@ -16,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.BaseAdapter
@@ -95,6 +96,12 @@ internal class ConsoleShellView(
     private val countPill = TextView(context)
     private val sectionTitle = TextView(context)
     private val scanBadge = TextView(context)
+    private val brandMark: ImageView
+    private val searchBtn: ImageView
+    private val settingsBtn: ImageView
+    private val searchBarIcon: ImageView
+    private val searchCloseBtn: ImageView
+    private val emptyIcon: ImageView
     private val wifiIcon: ImageView
     private val battIcon: ImageView
     private val battText = TextView(context)
@@ -140,8 +147,11 @@ internal class ConsoleShellView(
     }
 
     init {
+        ConsoleTheme.syncTheme(context)
         ConsoleTheme.syncScale(context)
         setBackgroundColor(ConsoleTheme.bg)
+        isFocusable = true
+        isFocusableInTouchMode = true
         cols = computeCols()
 
         val root = LinearLayout(context).apply {
@@ -155,7 +165,8 @@ internal class ConsoleShellView(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        topBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_slot_mark, 22, ConsoleTheme.accent))
+        brandMark = ConsoleTheme.iconView(context, R.drawable.ic_slot_mark, 22, ConsoleTheme.accent)
+        topBar.addView(brandMark)
         sectionTitle.apply {
             text = "ko.slot"
             styleTitle(18f)
@@ -181,14 +192,14 @@ internal class ConsoleShellView(
         topBar.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
         // Quick Search SVG button
-        val searchBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 18, ConsoleTheme.inkSecondary).apply {
+        searchBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 18, ConsoleTheme.inkSecondary).apply {
             setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
             setOnClickListener { toggleSearch() }
         }
         topBar.addView(searchBtn, LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)).apply { rightMargin = dp(context, 6) })
 
         // Quick Settings SVG button
-        val settingsBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_settings, 18, ConsoleTheme.inkSecondary).apply {
+        settingsBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_settings, 18, ConsoleTheme.inkSecondary).apply {
             setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4))
             setOnClickListener { openSettings() }
         }
@@ -230,7 +241,8 @@ internal class ConsoleShellView(
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 10f, ConsoleTheme.borderStrong, 1f)
             setPadding(dp(context, 12), dp(context, 6), dp(context, 10), dp(context, 6))
         }
-        searchBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 16, ConsoleTheme.accent))
+        searchBarIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_search, 16, ConsoleTheme.accent)
+        searchBar.addView(searchBarIcon)
         searchInput.apply {
             hint = "Filter games by title…"
             setHintTextColor(ConsoleTheme.inkMuted)
@@ -239,6 +251,8 @@ internal class ConsoleShellView(
             textSize = 13.5f
             background = null
             isSingleLine = true
+            isFocusable = false
+            isFocusableInTouchMode = false
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(context, 10), dp(context, 2), dp(context, 10), dp(context, 2))
             addTextChangedListener(object : TextWatcher {
@@ -250,20 +264,22 @@ internal class ConsoleShellView(
                     applyFilter()
                 }
             })
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+            setOnEditorActionListener { _, actionId, event ->
+                val isEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || isEnter) {
                     hideKeyboard()
                     true
                 } else false
             }
         }
         searchBar.addView(searchInput, LinearLayout.LayoutParams(0, -2, 1f))
-        searchBar.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_close, 16, ConsoleTheme.inkSecondary).apply {
+        searchCloseBtn = ConsoleTheme.iconView(context, R.drawable.ic_ui_close, 16, ConsoleTheme.inkSecondary).apply {
             setOnClickListener {
                 searchInput.setText("")
                 toggleSearch(false)
             }
-        })
+        }
+        searchBar.addView(searchCloseBtn)
         root.addView(searchBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(context, 6) })
 
         // --- Content Area (Grid + Empty State) ---
@@ -301,7 +317,8 @@ internal class ConsoleShellView(
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 16f, ConsoleTheme.border, 1f)
             setPadding(dp(context, 32), dp(context, 28), dp(context, 32), dp(context, 28))
         }
-        emptyBox.addView(ConsoleTheme.iconView(context, R.drawable.ic_ui_folder, 38, ConsoleTheme.accent))
+        emptyIcon = ConsoleTheme.iconView(context, R.drawable.ic_ui_folder, 38, ConsoleTheme.accent)
+        emptyBox.addView(emptyIcon)
         emptyTitle.apply {
             text = "No games here yet"
             styleTitle(17f)
@@ -389,6 +406,39 @@ internal class ConsoleShellView(
         adapter.notifyDataSetChanged()
         ensureSelectedVisible()
         requestLayout()
+    }
+
+    fun applyTheme() {
+        ConsoleTheme.syncTheme(context)
+        setBackgroundColor(ConsoleTheme.bg)
+        val accentTint = android.content.res.ColorStateList.valueOf(ConsoleTheme.accent)
+        val secTint = android.content.res.ColorStateList.valueOf(ConsoleTheme.inkSecondary)
+        brandMark.imageTintList = accentTint
+        sectionTitle.setTextColor(ConsoleTheme.ink)
+        countPill.setTextColor(ConsoleTheme.inkSecondary)
+        countPill.background = ConsoleTheme.pillBg(context, ConsoleTheme.surface, ConsoleTheme.border, 1f)
+        scanBadge.setTextColor(ConsoleTheme.accent)
+        scanBadge.background = ConsoleTheme.pillBg(context, ConsoleTheme.accentDim, ConsoleTheme.accent, 1f)
+        searchBtn.imageTintList = secTint
+        settingsBtn.imageTintList = secTint
+        searchBar.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 10f, ConsoleTheme.borderStrong, 1f)
+        searchBarIcon.imageTintList = accentTint
+        searchCloseBtn.imageTintList = secTint
+        searchInput.setTextColor(ConsoleTheme.ink)
+        searchInput.setHintTextColor(ConsoleTheme.inkMuted)
+        emptyBox.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 16f, ConsoleTheme.border, 1f)
+        emptyIcon.imageTintList = accentTint
+        emptyTitle.setTextColor(ConsoleTheme.ink)
+        emptySubtitle.setTextColor(ConsoleTheme.inkSecondary)
+        emptyBtn.setTextColor(ConsoleTheme.bg)
+        emptyBtn.background = ConsoleTheme.pillBg(context, ConsoleTheme.focusRing)
+        battIcon.imageTintList = secTint
+        battText.setTextColor(ConsoleTheme.inkSecondary)
+        clockText.setTextColor(ConsoleTheme.ink)
+        updateClockAndWifi()
+        rebuildStrip()
+        rebuildLegend()
+        adapter.notifyDataSetChanged()
     }
 
     fun openSearchFromExternal() = toggleSearch(true)
@@ -642,18 +692,31 @@ internal class ConsoleShellView(
         searchVisible = next
         searchBar.visibility = if (next) View.VISIBLE else View.GONE
         if (next) {
+            searchInput.isFocusable = true
+            searchInput.isFocusableInTouchMode = true
             searchInput.requestFocus()
-            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                ?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+            searchInput.post {
+                if (searchVisible && searchInput.hasFocus()) {
+                    windowInsetsController?.show(WindowInsets.Type.ime())
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
         } else {
             hideKeyboard()
         }
     }
 
+    fun dismissKeyboard() = hideKeyboard()
+
     private fun hideKeyboard() {
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(searchInput.windowToken, 0)
         searchInput.clearFocus()
+        searchInput.isFocusable = false
+        searchInput.isFocusableInTouchMode = false
+        windowInsetsController?.hide(WindowInsets.Type.ime())
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(searchInput.windowToken ?: windowToken, 0)
+        requestFocus()
     }
 
     private fun jumpNextLetter() {
@@ -667,6 +730,7 @@ internal class ConsoleShellView(
     }
 
     private fun launchSelected(fresh: Boolean) {
+        hideKeyboard()
         val item = shownItems.getOrNull(selectedPos) ?: run {
             if (allRoms.isEmpty()) onPickRomFolder()
             return
@@ -694,6 +758,7 @@ internal class ConsoleShellView(
     }
 
     private fun openActionSheet() {
+        hideKeyboard()
         val item = shownItems.getOrNull(selectedPos) ?: return
         if (actionSheet != null) return
         val sheet = GameActionSheet(
@@ -728,6 +793,7 @@ internal class ConsoleShellView(
     }
 
     fun openSettings() {
+        hideKeyboard()
         if (settingsOverlay != null) return
         val overlay = ConsoleSettingsOverlay(
             context = context,
@@ -746,6 +812,7 @@ internal class ConsoleShellView(
             },
             onOpenKeyMapper = { openKeyMapper() },
             onDisplayScaleChanged = { applyDisplayScale() },
+            onThemeChanged = { applyTheme() },
             onUiPrefsChanged = { rebuildLegend() },
             onClearArtCache = { clearArtCache() },
             onCheckUpdates = onCheckUpdates,
@@ -764,6 +831,7 @@ internal class ConsoleShellView(
     }
 
     fun openKeyMapper(initialScope: String = ConsoleKeyEngine.GLOBAL_SCOPE) {
+        hideKeyboard()
         if (keyMapperOverlay != null) return
         val overlay = KeyMapperOverlay(
             context = context,
@@ -789,11 +857,30 @@ internal class ConsoleShellView(
                 toggleSearch(false)
                 return true
             }
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A
+            ) {
                 hideKeyboard()
                 selectedPos = selectedPos.coerceIn(0, (shownItems.size - 1).coerceAtLeast(0))
                 adapter.notifyDataSetChanged()
                 ensureSelectedVisible()
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1) {
+                hideKeyboard()
+                if (sections.isNotEmpty()) {
+                    val delta = if (keyCode == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
+                    activeSection = (activeSection + delta + sections.size) % sections.size
+                    selectedPos = 0
+                    haptic()
+                    rebuildStrip()
+                    applyFilter()
+                }
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_START) {
+                hideKeyboard()
+                openSettings()
                 return true
             }
             return false
@@ -837,6 +924,7 @@ internal class ConsoleShellView(
             ConsoleAction.OPTIONS -> openActionSheet()
             ConsoleAction.FAVORITE -> toggleSelectedFavorite()
             ConsoleAction.PREV_PLATFORM -> if (sections.isNotEmpty()) {
+                hideKeyboard()
                 activeSection = (activeSection - 1 + sections.size) % sections.size
                 selectedPos = 0
                 haptic()
@@ -844,6 +932,7 @@ internal class ConsoleShellView(
                 applyFilter()
             }
             ConsoleAction.NEXT_PLATFORM -> if (sections.isNotEmpty()) {
+                hideKeyboard()
                 activeSection = (activeSection + 1) % sections.size
                 selectedPos = 0
                 haptic()
@@ -960,6 +1049,7 @@ internal class ConsoleShellView(
 
             val item = shownItems.getOrNull(position) ?: return card
             val thumb = (card.getChildAt(0) as? FrameLayout)
+            thumb?.background = ConsoleTheme.flatBox(context, ConsoleTheme.surfaceElevated, 9f)
             (thumb?.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 110)
             holder.title.styleBody(12.5f, ConsoleTheme.ink, bold = true)
             holder.tag.styleLabel(10f, ConsoleTheme.inkMuted)
@@ -971,11 +1061,13 @@ internal class ConsoleShellView(
                 card.animate().scaleX(targetScale).scaleY(targetScale).setDuration(90L).start()
             }
             holder.title.text = item.title
-            holder.title.setTextColor(if (focused) ConsoleTheme.ink else Color.rgb(0xD8, 0xDF, 0xEA))
+            holder.title.setTextColor(if (focused) ConsoleTheme.ink else ConsoleTheme.cardTitleUnfocused)
             val accent = ConsoleTheme.platformAccent(item.platform)
             holder.tag.text = ConsoleTheme.platformShortName(item.platform)
             holder.tag.setTextColor(if (focused) accent else ConsoleTheme.inkMuted)
             holder.favStar.visibility = if (!item.isApp && ConsoleStore.isFavorite(favorites, item.id)) View.VISIBLE else View.GONE
+            val pad = dp(context, if (item.isApp) 12 else 4)
+            holder.art.setPadding(pad, pad, pad, pad)
             artCache.bind(holder.art, item.id, item.platform, accent)
             return card
         }
