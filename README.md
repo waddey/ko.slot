@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.2-modern (APK)](https://img.shields.io/badge/Download-v4.3.2--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk)
+[![Download v4.3.3-modern (APK)](https://img.shields.io/badge/Download-v4.3.3--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/ko-slot-4.3.3-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
 ---
@@ -22,6 +22,10 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 | <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
 
 ---
+
+### Key Highlights (`v4.3.3-modern`)
+- **Removed Classic Cartridge Power-On Animation Completely**
+  - Fixed the 220 ms cartridge/slot flash (`screen_power < 1.0`) that still appeared when starting SNES and other console games. Kotlin UI mode now sets `screen_power = 1.0` immediately, always pushes `Draw::Game` directly, and renders flat black in `push_hold_scene` — zero cartridge animation anywhere.
 
 ### Key Highlights (`v4.3.2-modern`)
 - **Kid & Adult Friendly UX**
@@ -94,7 +98,8 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
+| **[`v4.3.3-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.3-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/ko-slot-4.3.3-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/SHA256SUMS.txt) | **Removes the remaining Classic cartridge power-on flash** on SNES and all cores — instant flat-black-to-game transition. |
+| [`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
 | [`v4.3.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |
 | [`v4.3.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.0-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/SHA256SUMS.txt) | **Dark / AMOLED Black / Light theme modes**, **brand-new `ko.slot` icon** (adaptive, monochrome, PNG mipmaps, splash), **real Android app icons** in Apps, **bulletproof keyboard auto-hide**, **universal handheld brand compatibility** (brand-neutral menus), **improved key detection & assignment** (250ms arm guard, stick-drift filter, trigger dedup, multi extra keys, live mapping history). |
 | [`v4.2.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.2.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/slot-for-android-4.2.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/SHA256SUMS.txt) | Rebranded to `ko.slot`, `dispatchKeyEvent` routing, Display & Icon Scaling, Controller Profiles & PlayStation SVGs, Android 14 Home stability fixes. |
@@ -151,7 +156,7 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 ```bash
 # 1. Build native libretro host library (Rust 1.96 + NDK r27c)
-export SLOT_VERSION=4.3.1-modern
+export SLOT_VERSION=4.3.3-modern
 cargo +1.96 build --locked --release --target aarch64-linux-android -p slot-android
 llvm-strip --strip-unneeded target/aarch64-linux-android/release/libslot_android.so
 

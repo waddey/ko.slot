@@ -114,6 +114,8 @@ class SlotUpdatePolicyTest {
         assertEquals(1, SlotUpdatePolicy.apkRank("ko-slot-4.3.1-modern-arm64.apk", "4.3.1-modern"))
         assertTrue(SlotUpdatePolicy.eligible("4.3.1-modern", "4.3.2-modern", false))
         assertEquals(1, SlotUpdatePolicy.apkRank("ko-slot-4.3.2-modern-arm64.apk", "4.3.2-modern"))
+        assertTrue(SlotUpdatePolicy.eligible("4.3.2-modern", "4.3.3-modern", false))
+        assertEquals(1, SlotUpdatePolicy.apkRank("ko-slot-4.3.3-modern-arm64.apk", "4.3.3-modern"))
         assertNull(SlotUpdatePolicy.tagVersion("1.3.6"))
         assertNull(SlotUpdatePolicy.tagVersion("konkr-1.3.6"))
         assertNull(SlotUpdatePolicy.tagVersion("other-v1.3.6"))

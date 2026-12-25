@@ -348,9 +348,10 @@ impl Engine {
                         (player's overlays {overlays_ms}ms, screen and shader {}ms)",
                         look_at.elapsed().as_millis() - settings_ms,
                         look_at.elapsed().as_millis() - settings_ms - overlays_ms));
-                    self.screen_power = 0.0;
+                    let instant = self.direct_play || KOTLIN_UI_MODE.load(Ordering::Acquire);
+                    self.screen_power = if instant { 1.0 } else { 0.0 };
                     self.exiting_screen = false;
-                    self.gpu.set_screen_power(0.0);
+                    self.gpu.set_screen_power(self.screen_power);
                     PLAYING.store(true, Ordering::Release);
                     // Said once the game is on screen: said before, while the
                     // game wasn't playing yet, Android took the message for

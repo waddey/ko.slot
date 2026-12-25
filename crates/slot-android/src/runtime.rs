@@ -3652,7 +3652,7 @@ impl Engine {
             frame_phases.submit_setup_us = submit_started.elapsed().as_micros() as u64;
             let build_started = Instant::now();
             let mut commands = Vec::new();
-            if self.screen_power < 1.0 {
+            if self.screen_power < 1.0 && !KOTLIN_UI_MODE.load(Ordering::Acquire) {
                 // Native Slot v1.7 draws the seated cart and slot behind the
                 // CRT picture while the LCD grows to full width (220ms).
                 // We use the existing GamePass screen-power shader, without
