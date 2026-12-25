@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/resources/slot-lite-modern-ui.png" alt="slot. Lite Modern Kotlin Edition running on Ayaneo Pocket Air Mini (1280×960)" width="100%"></p>
+
 # slot. Lite — Modern Kotlin Edition
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
@@ -78,7 +80,7 @@ When browsing your library, **OpenGL ES stays completely off (0 FPS idle, zero p
 | Low-RAM `v3.4.0-lowram.1` | 247.7 MB | 386.7 MB | 4/3× density cap, 48-face LRU |
 | Low-RAM `v3.4.0-lowram.2` | 193.5 MB | 310.4 MB | Lazy bar themes, compact labels, rewind cap |
 | Low-RAM `v3.4.0-lowram.3` | 200.1 MB | 291.8 MB | Auto RAM tiering, Platforms checklist, Flat theme |
-| **Kotlin Lite `v4.0.0-modern`** | *Zero GL idle* | *Measuring on device* | Pure Kotlin Views, 49 SVGs, lazy GL surface, 12 MB art LRU |
+| **Kotlin Lite `v4.0.0-modern`** | **22.5 MB** *(−96%)* | **123.4 MB** *(−79%)* | **0 KB GLES**, **28 KB SwapPss**, pure Kotlin Views, 49 SVGs, lazy GL |
 
 ---
 
