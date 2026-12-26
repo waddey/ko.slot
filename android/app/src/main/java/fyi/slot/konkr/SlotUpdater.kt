@@ -35,8 +35,8 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
         const val READY = 5
         private const val TAG = "SlotUpdater"
 
-        private const val API = "https://api.github.com/repos/waddey/slot-for-android-lowram/releases?per_page=20"
-        private const val RELEASES = "https://github.com/waddey/slot-for-android-lowram/releases/"
+        private const val API = "https://api.github.com/repos/waddey/ko.slot/releases?per_page=20"
+        private const val RELEASES = "https://github.com/waddey/ko.slot/releases/"
         private const val MAX_APK = 150L * 1024 * 1024
         private val worker = Executors.newSingleThreadExecutor { task ->
             Thread(task, "slot-updater").apply { priority = Thread.MIN_PRIORITY }
@@ -108,8 +108,14 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
         return value
     }
 
+    @Volatile var onStatusChange: ((status: Int, available: String) -> Unit)? = null
+
     private fun publish(status: Int, text: String = "") {
-        Handler(Looper.getMainLooper()).post { notify(status, text.take(48)) }
+        val clipped = text.take(48)
+        Handler(Looper.getMainLooper()).post {
+            notify(status, clipped)
+            onStatusChange?.invoke(status, clipped)
+        }
     }
 
     private fun network(): Boolean = runCatching {
@@ -274,7 +280,9 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
     fun downloadAndInstall(onVerified: (File) -> Unit) {
         val cached = latest ?: return
         if (!running.compareAndSet(false, true)) return
-        publish(if (ready(cached)) READY else DOWNLOADING, cached.version)
+        val isReady = ready(cached)
+        publish(if (isReady) READY else DOWNLOADING, cached.version)
+        if (!isReady) Handler(Looper.getMainLooper()).post { onProgress(0) }
         worker.execute {
             val destination = updateFile()
             // PackageManager archive parsing expects an .apk suffix on some Android versions.
@@ -310,6 +318,7 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
                         val digest = MessageDigest.getInstance("SHA-256")
                         val total = conn.contentLengthLong
                         var shown = -1
+                        var lastIndeterminateAt = 0L
                         var count = 0L
                         conn.inputStream.use { input ->
                             FileOutputStream(partial).use { output ->
@@ -326,6 +335,12 @@ internal class SlotUpdater(private val context: Context, private val notify: (In
                                         if (percent != shown) {
                                             shown = percent
                                             Handler(Looper.getMainLooper()).post { onProgress(percent) }
+                                        }
+                                    } else {
+                                        val nowMs = System.currentTimeMillis()
+                                        if (nowMs - lastIndeterminateAt >= 250L) {
+                                            lastIndeterminateAt = nowMs
+                                            Handler(Looper.getMainLooper()).post { onProgress(-1) }
                                         }
                                     }
                                 }

@@ -19,7 +19,7 @@ internal fun MainActivity.installUpdate() {
     if (!packageManager.canRequestPackageInstalls()) {
         try {
             updateAfterPermission = true
-            SlotToast.makeText(this, "Allow slot. to install updates.",
+            SlotToast.makeText(this, "Allow ko.slot to install updates.",
                 Toast.LENGTH_LONG).show()
             // About stays behind Android's page (it closed on the way
             // there and the player came back to the shelf, 2.4.1).
@@ -50,7 +50,7 @@ internal fun MainActivity.maybeOpenUpdateInstaller() {
     if (isDestroyed || isFinishing || !pendingUpdateInstall.hasPending) return
     val apk = pendingUpdateInstall.take(resumed, hasWindowFocus(), nativeIsPlaying()) ?: return
     if (!packageManager.canRequestPackageInstalls()) {
-        SlotToast.makeText(this, "Allow slot. to install updates, then retry Install Update.",
+        SlotToast.makeText(this, "Allow ko.slot to install updates, then retry Install Update.",
             Toast.LENGTH_LONG).show()
         return
     }

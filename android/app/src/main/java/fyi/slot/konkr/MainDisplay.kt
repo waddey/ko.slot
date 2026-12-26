@@ -106,7 +106,7 @@ internal fun MainActivity.wakeCarouselRender() {
 
 internal fun MainActivity.updateCarouselPacing() {
     if (!hasView || !resumed) return
-    val canDoze = !displaySyncApplied && !nativeIsPlaying() && nativeCarouselQuiet()
+    val canDoze = !glGameSessionActive && !displaySyncApplied && !nativeIsPlaying() && nativeCarouselQuiet()
         && SystemClock.uptimeMillis() >= carouselAwakeUntil
     if (!canDoze) {
         if (carouselDozing) wakeCarouselRender()

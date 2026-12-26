@@ -170,9 +170,8 @@ internal object RomLibrary {
                         neoGeoBios += DocumentsContract.buildDocumentUriUsingTree(treeUri, id) to name
                         continue
                     }
-                    // In an arcade folder, allow .zip / .7z sets for FBNeo (Neo Geo sets stay on NEOGEO,
-                    // other arcade sets go to ARCADE).
-                    if (dir.arcade && extension != "zip" && extension != "7z" && extension != "neo") continue
+                    // An arcade folder's other games (CPS, MAME...) are no Neo Geo carts.
+                    if (dir.arcade && (extension !in NEOGEO_FILES || !NeoGeoSets.isSet(context, name))) continue
                     if (found.size >= MAX_CANDIDATES) {
                         truncated = true
                         break
@@ -413,7 +412,6 @@ internal object RomLibrary {
             val gbColor = !gba && !home && (embeddedExtension == "gbc" || colorOnly ||
                 container == "gbc" || container == "game boy color")
             platform = when {
-                arcade && !NeoGeoSets.isSet(context, name) -> Systems.ARCADE
                 home -> Systems.platformFor(embeddedExtension)!!
                 gba -> "GBA"
                 gbColor -> "GBC"
@@ -545,7 +543,7 @@ internal object RomLibrary {
         Systems.row(Systems.NEOGEO)?.folders?.contains(name.lowercase(Locale.ROOT)) == true
 
     /** ES-DE's arcade folders, searched for Neo Geo sets (Siham 2026-11-28). */
-    internal val NEOGEO_ARCADE_DIRECTORIES = setOf("arcade", "fbneo", "fba", "cps1", "cps2", "cps3", "mame")
+    internal val NEOGEO_ARCADE_DIRECTORIES = setOf("arcade", "fbneo", "fba", "mame")
     private val NEOGEO_FILES = setOf("zip", "neo")
 
     /** ES-DE's SuperGrafx folder (RomM's SuperGrafx games go there). */

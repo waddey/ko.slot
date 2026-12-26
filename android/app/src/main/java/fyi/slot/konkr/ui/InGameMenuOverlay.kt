@@ -1,8 +1,8 @@
 package fyi.slot.konkr.ui
 
 import android.content.Context
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -23,19 +23,21 @@ internal class InGameMenuOverlay(
     gameTitle: String,
     platform: String?,
     private val onResume: () -> Unit,
+    private val onRestartGame: (() -> Unit)? = null,
     private val onOpenKeyMapper: () -> Unit,
-    private val onOpenNativeMenu: () -> Unit,
     private val onSaveAndExit: () -> Unit,
 ) : FrameLayout(context) {
 
     private data class Item(val icon: Int, val label: String, val hint: String, val danger: Boolean = false, val run: () -> Unit)
 
-    private val items = listOf(
-        Item(R.drawable.ic_ui_play, "Resume", "Continue game") { onResume() },
-        Item(R.drawable.ic_ui_keyboard, "Controls & Key Mapper", "Live button detection & remap") { onOpenKeyMapper() },
-        Item(R.drawable.ic_ui_sliders, "Core & Screen Menu", "Shaders, states, cheats, link") { onOpenNativeMenu() },
-        Item(R.drawable.ic_ui_power, "Save & Exit to Home", "Return to lightweight UI", danger = true) { onSaveAndExit() },
-    )
+    private val items = buildList {
+        add(Item(R.drawable.ic_ui_play, "Resume", "Continue game") { onResume() })
+        if (onRestartGame != null) {
+            add(Item(R.drawable.ic_ui_refresh, "Restart Game", "Fresh boot (keeps your save)") { onRestartGame.invoke() })
+        }
+        add(Item(R.drawable.ic_ui_keyboard, "Controls & Key Mapper", "Live button detection & remap") { onOpenKeyMapper() })
+        add(Item(R.drawable.ic_ui_power, "Save & Exit to Home", "Return to lightweight UI", danger = true) { onSaveAndExit() })
+    }
     private val rowViews = ArrayList<LinearLayout>()
     private var selected = 0
 
@@ -69,6 +71,7 @@ internal class InGameMenuOverlay(
             text = gameTitle.ifBlank { "Running Game" }
             styleTitle(17f)
             maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         })
         head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         if (!platform.isNullOrBlank()) {
@@ -105,6 +108,29 @@ internal class InGameMenuOverlay(
             card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 6) })
         }
 
+        val hints = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(context, 10), 0, 0)
+        }
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.CONFIRM), 16, ConsoleTheme.inkSecondary))
+        hints.addView(TextView(context).apply {
+            text = "Select"
+            styleLabel(10.5f, ConsoleTheme.inkSecondary)
+            setPadding(dp(context, 5), 0, dp(context, 14), 0)
+        })
+        hints.addView(ConsoleTheme.iconView(context, ConsoleTheme.buttonIcon(context, ConsoleTheme.ButtonRole.BACK), 16, ConsoleTheme.inkSecondary))
+        hints.addView(TextView(context).apply {
+            text = "Resume"
+            styleLabel(10.5f, ConsoleTheme.inkSecondary)
+            setPadding(dp(context, 5), 0, dp(context, 14), 0)
+        })
+        hints.addView(TextView(context).apply {
+            text = "START + SELECT — Go Home"
+            styleLabel(10.5f, ConsoleTheme.inkMuted)
+        })
+        card.addView(hints)
+
         updateFocus()
     }
 
@@ -119,7 +145,7 @@ internal class InGameMenuOverlay(
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (selected > 0) {
                     selected--
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateFocus()
                 }
                 return true
@@ -127,7 +153,7 @@ internal class InGameMenuOverlay(
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (selected < items.size - 1) {
                     selected++
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    ConsoleTheme.hapticTick(this)
                     updateFocus()
                 }
                 return true

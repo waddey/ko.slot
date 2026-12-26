@@ -25,7 +25,6 @@ internal object Systems {
     const val PICO8 = "PICO8"
     const val NEOGEO = "NEOGEO"
     const val PCE = "PCE"
-    const val ARCADE = "ARCADE"
 
     /** A Neo Geo game is a whole .zip set (FinalBurn Neo reads it by its
      *  name): "zip" is its cartridge extension, the scan's rom_ext. */
@@ -88,8 +87,6 @@ internal object Systems {
         SystemRow(NEOGEO, listOf("zip", "neo"), listOf("neogeo"), listOf("neogeoaes", "neogeomvs", "neo-geo", "neogeo"), 27, 142, listOf("fbneo", "geolith"), home = true),
         // PC Engine, TurboGrafx-16 and SuperGrafx on one shelf; a .sgx always on Beetle PCE.
         SystemRow(PCE, listOf("pce", "sgx"), listOf("pcengine", "tg16", "supergrafx"), listOf("turbografx16--1", "pc-engine", "pcengine", "tg16", "supergrafx"), 8, 31, listOf("mednafen_pce_fast", "mednafen_pce"), home = true),
-        // Full FinalBurn Neo arcade sets (.zip / .7z): CPS1/2/3, Capcom, Konami, Sega, Cave, etc.
-        SystemRow(ARCADE, listOf("zip", "7z"), listOf("arcade", "fbneo", "cps1", "cps2", "cps3", "mame"), listOf("arcade", "fbneo", "cps1", "cps2", "cps3", "mame"), 27, 75, listOf("fbneo", "fbneo"), home = true),
     )
 
     /** Every shelf key, in the native side's order. */

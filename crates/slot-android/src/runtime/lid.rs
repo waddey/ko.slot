@@ -5,6 +5,13 @@ use super::*;
 impl Engine {
     /// The CRT-off / black-hold picture: dark slot, seated cartridge.
     pub(super) fn push_hold_scene(&self, commands: &mut Vec<Draw>) {
+        if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+            commands.push(Draw::Rect {
+                x: 0.0, y: 0.0, w: out_w() as f32, h: OUT_H as f32,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            });
+            return;
+        }
         commands.push(Draw::Rect {
             x: 0.0, y: 0.0, w: out_w() as f32, h: OUT_H as f32,
             // The shelf's own ground: black in OLED, as the shelf after it;

@@ -409,7 +409,7 @@ internal fun MainActivity.publishPendingLibraryIfIdle() {
     val next = pendingLibraryIndex ?: return
     if (scanSerial.get() != next.serial) {
         pendingLibraryIndex = null
-        libraryRefreshIndicator.hide()
+        if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
         return
     }
     if (!resumed || !(nativeCanRefreshLibrary() || (modernUiActive && !glGameSessionActive))) return
@@ -431,11 +431,11 @@ internal fun MainActivity.publishPendingLibraryIfIdle() {
     val saved = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ROM_ROOT, null)
     if (saved != next.root.toString()) {
         pendingLibraryIndex = null
-        libraryRefreshIndicator.hide()
+        if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
         return
     }
     pendingLibraryIndex = null
-    if (!next.silent) libraryRefreshIndicator.show()
+    if (!next.silent && hasLibraryRefreshIndicator) libraryRefreshIndicator.show()
     else lastSilentPublishAt = SystemClock.uptimeMillis()
     lastPublishedIndex = next.json.length to next.json.hashCode()
     val count = try { nativeSetLibrary(next.prepared) } catch (error: Exception) {
@@ -443,7 +443,7 @@ internal fun MainActivity.publishPendingLibraryIfIdle() {
         -1
     }
     if (count < 0) {
-        libraryRefreshIndicator.hide()
+        if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
         nativeSetShelfStatus(shelfImportError)
         return
     }
@@ -508,7 +508,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
                 if (!isDestroyed && scanSerial.get() == serial) {
                     nativeSetScanProgress(done, total)
                     consoleShell?.setScanProgress(done, total)
-                    if (inRail) libraryRefreshIndicator.showScan(done, total)
+                    if (inRail && hasLibraryRefreshIndicator) libraryRefreshIndicator.showScan(done, total)
                 }
             }
         }
@@ -535,7 +535,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
                     if (isDestroyed || scanSerial.get() != serial) return@runOnUiThread
                     if (gone) { showRomFolderGone(uri); return@runOnUiThread }
                     if (shown) {
-                        libraryRefreshIndicator.hide()
+                        if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
                         nativeSetShelfStatus(shelfNone)
                     }
                     if (!quiet) SlotToast.makeText(this,
@@ -555,7 +555,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
                 if (refreshArtwork) requestArtworkRefresh()
                 runOnUiThread {
                     if (!isDestroyed && scanSerial.get() == serial && shown) {
-                        libraryRefreshIndicator.hide()
+                        if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
                         nativeSetShelfStatus(if (result.count == 0) shelfEmpty else shelfNone)
                         if (!quiet && !refreshArtwork) TaskPill.confirm("LIBRARY UP TO DATE")
                     }
@@ -581,7 +581,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
             runOnUiThread {
                 if (isDestroyed || scanSerial.get() != serial) return@runOnUiThread
                 if (shown) {
-                    libraryRefreshIndicator.hide()
+                    if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
                     nativeSetShelfStatus(if (shelfCarts == 0) shelfReadError else shelfNone)
                 }
                 SlotToast.makeText(this, "ROM folder too big to read.",
@@ -594,7 +594,7 @@ internal fun MainActivity.scanFolder(uri: Uri, quiet: Boolean = false, shown: Bo
                 if (isDestroyed || scanSerial.get() != serial) return@runOnUiThread
                 if (gone) showRomFolderGone(uri)
                 else if (shown) {
-                    libraryRefreshIndicator.hide()
+                    if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
                     nativeSetShelfStatus(shelfReadError)
                 }
             }
@@ -638,7 +638,7 @@ internal fun MainActivity.romFolderGone(tree: Uri): Boolean = try {
  *  and settings stay for when the games come back (Siham 2026-11-16). */
 internal fun MainActivity.showRomFolderGone(tree: Uri) {
     SlotLog.w(TAG, "ROM folder no longer exists: the shelf empties")
-    libraryRefreshIndicator.hide()
+    if (hasLibraryRefreshIndicator) libraryRefreshIndicator.hide()
     if (!resumed || !nativeCanRefreshLibrary()) {
         // At boot or with a game on: once the shelf is free, while the
         // same folder is still the chosen one.

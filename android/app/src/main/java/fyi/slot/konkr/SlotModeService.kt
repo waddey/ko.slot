@@ -59,7 +59,11 @@ class SlotModeService : AccessibilityService() {
     private var leavingAt = -LEAVING_MS
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
+        val code = if (LowRamPrefs.isAyaneoExtraKey(event.keyCode, event) &&
+            fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT
+        ) {
+            KeyEvent.KEYCODE_BUTTON_SELECT
+        } else event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_BUTTON_SELECT || code == KeyEvent.KEYCODE_BUTTON_START) {
             return comboKey(code, down, event.repeatCount)
@@ -197,8 +201,7 @@ class SlotModeService : AccessibilityService() {
     private fun isSlotKey(event: KeyEvent): Boolean = when (event.keyCode) {
         KeyEvent.KEYCODE_BUTTON_MODE -> true
         KeyEvent.KEYCODE_BACK -> RgRotate.middleKey(event.keyCode, event) || retroidKey(event)
-        else -> LowRamPrefs.extraKeysMode != LowRamPrefs.EXTRA_KEYS_OFF &&
-            LowRamPrefs.isAyaneoExtraKey(event.keyCode, event)
+        else -> false
     }
 
     /** BACK from a Retroid's built-in controller (MainInput.isRetroidSlotKey). */

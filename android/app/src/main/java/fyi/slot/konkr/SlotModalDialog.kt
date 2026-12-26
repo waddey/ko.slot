@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import fyi.slot.konkr.ui.ConsoleTheme
 
 /**
  * Single native-Slot-style confirmation / form surface for application-owned
@@ -53,6 +54,7 @@ internal class SlotModalDialog(
 
         override fun dismiss() {
             closing = true
+            hideIme()
             super.dismiss()
         }
 
@@ -60,7 +62,7 @@ internal class SlotModalDialog(
             if (closing) return activity.dispatchKeyEvent(event)
             // Controller keys as the shelf reads them (Settings > Controls),
             // so a swapped A / B works here too (issue #123).
-            val keyCode = SlotKeys.menuCode(event)
+            val keyCode = SlotKeys.menuCode(event, activity)
             if (keyCode == SlotKeys.NONE) return true
             when (keyCode) {
                 KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK -> {
@@ -72,8 +74,7 @@ internal class SlotModalDialog(
                             ?.isVisible(WindowInsets.Type.ime()) == true
                         val focus = currentFocus
                         if (imeShown && focus is EditText) {
-                            (activity.getSystemService(Context.INPUT_METHOD_SERVICE)
-                                as? InputMethodManager)?.hideSoftInputFromWindow(focus.windowToken, 0)
+                            hideIme(focus)
                         } else dismiss()
                     }
                     return true
@@ -128,35 +129,24 @@ internal class SlotModalDialog(
     }
     private val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(SlotUi.menuPixel(activity, 32), SlotUi.menuPixel(activity, 20),
-            SlotUi.menuPixel(activity, 32), dp(9))
-        setBackgroundColor(SlotUi.menuBackground)
+        setPadding(dp(28), dp(22), dp(28), dp(14))
+        setBackgroundColor(ConsoleTheme.bg)
     }
     private val body = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        // The RA heading image contains a ~16 logical-pixel transparent
-        // gutter; its first visible letter begins at x=32+16. Native Slot
-        // menu entries begin 5 pixels after the title's visible ink.
-        // Match the account dashboard: text and inputs begin at x=53.
-        // Keep the smaller trailing inset to preserve input-field width.
-        // Every form (RomM's too) lines up with it, as the RA page: they
-        // sat 16 px left of the title (Siham 2026-11-15).
-        val inset = if (isRaSignOut) {
-            SlotUi.dp(activity, 12)
-        } else {
-            SlotUi.menuPixel(activity, 16) + SlotUi.menuEntryInset(activity)
-        }
-        setPadding(inset, 0, if (isRaSignOut) inset else SlotUi.menuEntryInset(activity), 0)
+        setPadding(dp(2), dp(4), dp(2), dp(4))
     }
     private val scroll = ScrollView(activity).apply {
         isVerticalScrollBarEnabled = false
+        isFocusable = false
+        isFocusableInTouchMode = false
         clipToPadding = false
         isFillViewport = false
     }
     private val actions = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    private val errorText = SlotUi.label(activity, "", 12f, SlotUi.error, upper = false).apply {
+    private val errorText = SlotUi.label(activity, "", 12f, ConsoleTheme.danger, upper = false).apply {
         visibility = View.GONE
         setPadding(0, dp(8), 0, 0)
     }
@@ -164,16 +154,53 @@ internal class SlotModalDialog(
     private fun focusTargets(): List<View> =
         (fields + buttons).filter { it.isEnabled && it.visibility == View.VISIBLE }
 
+    private fun hideIme(anchor: View? = dialog.currentFocus) {
+        dialog.window?.insetsController?.hide(WindowInsets.Type.ime())
+        val token = anchor?.windowToken ?: dialog.window?.decorView?.windowToken
+        if (token != null) {
+            (activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? InputMethodManager)?.hideSoftInputFromWindow(token, 0)
+        }
+    }
+
     private fun moveFocus(delta: Int) {
         val items = focusTargets()
         if (items.isEmpty()) return
-        val active = items.indexOf(dialog.currentFocus)
+        if (items.size <= 1) {
+            // Single-button info dialogs (e.g., Credits): D-pad scrolls the content smoothly.
+            scroll.smoothScrollBy(0, delta * dp(110))
+            items.firstOrNull()?.requestFocus()
+            return
+        }
+        val prev = dialog.currentFocus
+        val active = items.indexOf(prev)
         val next = if (active < 0) 0
             else (active + delta + items.size) % items.size
-        items[next].requestFocus()
-        // Back on the first item: the page's top, the sentence under the
-        // title in view again (Siham 2026-11-15).
-        if (next == 0) scroll.post { scroll.smoothScrollTo(0, 0) }
+        val target = items[next]
+        if (prev is EditText && target !is EditText) {
+            hideIme(prev)
+        }
+        target.requestFocus()
+        if (next == 0) {
+            scroll.post { scroll.smoothScrollTo(0, 0) }
+        } else {
+            scroll.post {
+                val content = scroll.getChildAt(0) ?: return@post
+                var top = 0
+                var node: View? = target
+                while (node != null && node !== content) {
+                    top += node.top
+                    node = node.parent as? View
+                }
+                if (node !== content) return@post
+                val bottom = top + target.height
+                val sy = scroll.scrollY
+                val vh = scroll.height
+                val pad = dp(12)
+                if (top - pad < sy) scroll.smoothScrollTo(0, (top - pad).coerceAtLeast(0))
+                else if (bottom + pad > sy + vh) scroll.smoothScrollTo(0, bottom + pad - vh)
+            }
+        }
     }
 
     /** Hints' gap: 35 where they fit, down to 18 on a narrow screen; still
@@ -215,35 +242,37 @@ internal class SlotModalDialog(
     private val legendKeys = mutableListOf<String>()
 
     init {
-        root.addView(SlotUi.menuHeader(activity, title),
-            LinearLayout.LayoutParams(-1, SlotUi.menuPixel(activity, 50)))
-        root.addView(View(activity), LinearLayout.LayoutParams(-1,
-            SlotUi.menuPixel(activity, if (isRaLogin) 9 else 19)))
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ConsoleTheme.flatBox(activity, ConsoleTheme.surface, 16f, ConsoleTheme.borderStrong, 1f)
+            setPadding(dp(24), dp(20), dp(24), dp(14))
+        }
+        card.addView(SlotUi.menuHeader(activity, title),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         if (message.isNotBlank()) {
-            val text = SlotUi.label(activity, message, 15f, SlotUi.menuMuted,
+            val text = SlotUi.label(activity, message, 13.5f, ConsoleTheme.inkSecondary,
                 upper = false).apply {
-                setPadding(0, 0, 0, dp(14))
-                // Two lines at most in the RA sign-in (Siham 2026-11-15).
-                maxLines = if (isRaLogin) 2 else 5
+                setPadding(0, 0, 0, dp(12))
+                maxLines = if (isRaLogin) 2 else Int.MAX_VALUE
             }
             messageText = text
             body.addView(text)
         }
         body.addView(errorText)
         scroll.addView(body, android.widget.FrameLayout.LayoutParams(-1, -2))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         legend = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         legend.addView(SlotUi.nativeHint(activity, "A", "SELECT"))
         legend.addView(SlotUi.nativeHint(activity, "B", "BACK"),
-            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(35) })
+            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(24) })
         legendKeys.addAll(listOf("A", "B"))
         fitLegend()
-        root.addView(legend, LinearLayout.LayoutParams(-1,
-            SlotUi.menuPixel(activity, 53)))
+        card.addView(legend, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(8) })
+        root.addView(card, LinearLayout.LayoutParams(-1, -1))
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(root)
         dialog.setCanceledOnTouchOutside(false)
@@ -292,23 +321,21 @@ internal class SlotModalDialog(
     }
 
     fun addButton(label: String, onClick: () -> Unit): TextView {
-        val button = SlotUi.label(activity, label, 16f, SlotUi.menuMuted).apply {
+        val button = SlotUi.label(activity, label, 14f, ConsoleTheme.inkSecondary, upper = false).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val inset = if (isRaSignOut) {
-                SlotUi.dp(activity, 12)
-            } else SlotUi.menuPixel(activity, 16) + SlotUi.menuEntryInset(activity)
-            setPadding(inset, 0, inset, 0)
+            setPadding(dp(14), 0, dp(14), 0)
             isFocusable = true
             isClickable = true
             contentDescription = label
             setOnFocusChangeListener { view, focused ->
                 view.background = SlotUi.rowBackground(activity, focused)
-                setTextColor(if (focused) SlotUi.menuInk else SlotUi.menuMuted)
+                setTextColor(if (focused) ConsoleTheme.ink else ConsoleTheme.inkSecondary)
             }
             setOnClickListener { if (!busy) onClick() }
         }
-        actions.addView(button, LinearLayout.LayoutParams(-1,
-            SlotUi.menuPixel(activity, 52)))
+        actions.addView(button, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            bottomMargin = dp(4)
+        })
         buttons.add(button)
         return button
     }

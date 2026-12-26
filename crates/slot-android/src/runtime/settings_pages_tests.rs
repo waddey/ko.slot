@@ -94,9 +94,8 @@ fn interface_has_no_cart_shadow_row_and_its_value_still_names_the_levels() {
     // Always SOFT since 3.3.0 (Siham 2026-12-06): no row.
     assert!(!INTERFACE_PAGE_ROWS.iter().any(|&r| MENU_TEXT[r] == "Cart Shadow"));
     assert!(!INTERFACE_PAGE_KEYS.contains(&CART_SHADOW_KEY));
-    // Status Bar stays the page's last row, where B on its page returns.
+    // Status Bar stays at its fixed row (index 5), where B on its page returns.
     assert_eq!(MENU_TEXT[INTERFACE_PAGE_ROWS[INTERFACE_STATUS_ROW]], "Status Bar");
-    assert_eq!(INTERFACE_STATUS_ROW, INTERFACE_PAGE_ROWS.len() - 1);
     let mut s = Settings::default();
     let face = |s: &Settings| setting_face(CART_SHADOW_KEY, s, s, &Default::default(),
         Platform::Gba, VideoMode::Aspect, &[]).map(|i| SETTING_VALUE_NAMES[i]);

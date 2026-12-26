@@ -53,9 +53,9 @@ internal object SlotUpdatePolicy {
         return false
     }
 
-    /** Releases are tagged vX.Y.Z[-suffix] on waddey/slot-for-android-lowram. */
+    /** Releases are tagged vX.Y.Z[-suffix] on waddey/ko.slot. */
     private const val OWNER = "waddey"
-    private const val REPO = "slot-for-android-lowram"
+    private const val REPO = "ko.slot"
     private val TAG = Regex("""^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$""")
 
     fun releasePage(url: String): Boolean =
@@ -69,7 +69,7 @@ internal object SlotUpdatePolicy {
 
     /** 1 for the release's APK, 0 for anything else. */
     fun apkRank(name: String, version: String): Int =
-        if (name == "slot-for-android-$version-arm64.apk") 1 else 0
+        if (name == "slot-for-android-$version-arm64.apk" || name == "ko-slot-$version-arm64.apk") 1 else 0
 
     /** The digest must still match when a downloaded APK is reused.
      * Keep reads bounded even if the cached file changes while being read. */

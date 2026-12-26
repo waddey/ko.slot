@@ -1,36 +1,42 @@
 package fyi.slot.konkr
 
+import android.content.Context
 import android.view.KeyEvent
+import fyi.slot.konkr.ui.ConsoleStore
+import fyi.slot.konkr.ui.SpaceKeyAction
 
 /**
- * A controller key as slot.'s menus read it, for the pages Android draws
- * (Apps, slot.'s dialogs, the RetroAchievements account). The shelf follows
- * Settings > Controls; these pages read Android's codes as they came, so a
- * player with A and B swapped launched an app with B (issue #123).
+ * A controller key as ko.slot's menus read it, honoring A/B swap and Space-as-SELECT.
  */
 internal object SlotKeys {
-    /** A controller key with no slot. button: the page ignores it. */
+    /** A controller key with no action: the page ignores it. */
     const val NONE = -1
 
     @JvmStatic private external fun nativeMenuKey(device: Int, code: Int): Int
 
-    /**
-     * The slot. button (its Android code) that `event`'s key is, as on the
-     * shelf. Keys not from a controller (touch Back, a keyboard) and D-pad
-     * keys Android made from a stick stay as they are.
-     */
-    fun menuCode(event: KeyEvent): Int {
-        val code = event.keyCode
-        val device = event.device ?: return code
-        if (device.isVirtual || event.deviceId <= 0) return code
-        if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return code
-        val dpad = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
-            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
-        if (!dpad && !KeyEvent.isGamepadButton(code)) return code
+    fun menuCode(event: KeyEvent, context: Context? = null): Int {
+        val isSpace = LowRamPrefs.isAyaneoExtraKey(event.keyCode, event) ||
+            (context != null && ConsoleStore.spaceKeyTrigger(context)?.let { learned ->
+                val id = fyi.slot.konkr.input.KeyTrigger.fromKeyEvent(event.keyCode, event.scanCode).id
+                id == learned || (event.scanCode > 0 && "s:${event.scanCode}" == learned)
+            } == true)
+        val rawCode = if (isSpace && (context == null || ConsoleStore.spaceKeyAction(context) == SpaceKeyAction.SELECT)) {
+            KeyEvent.KEYCODE_BUTTON_SELECT
+        } else event.keyCode
+        if (context != null && ConsoleStore.isSwapAb(context)) {
+            if (rawCode == KeyEvent.KEYCODE_BUTTON_A) return KeyEvent.KEYCODE_BUTTON_B
+            if (rawCode == KeyEvent.KEYCODE_BUTTON_B) return KeyEvent.KEYCODE_BUTTON_A
+        }
+        val device = event.device ?: return rawCode
+        if (device.isVirtual || event.deviceId <= 0) return rawCode
+        if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return rawCode
+        val dpad = rawCode == KeyEvent.KEYCODE_DPAD_UP || rawCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            rawCode == KeyEvent.KEYCODE_DPAD_LEFT || rawCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (!dpad && !KeyEvent.isGamepadButton(rawCode)) return rawCode
         return try {
-            nativeMenuKey(event.deviceId, code)
+            nativeMenuKey(event.deviceId, rawCode)
         } catch (_: UnsatisfiedLinkError) {
-            code
+            rawCode
         }
     }
 }

@@ -35,8 +35,17 @@ internal fun MainActivity.pollLaunch() {
 }
 
 internal fun MainActivity.loadGameFromSaf(rawUri: String) {
+    val launchToken = glLaunchSerial
+    fun failLaunch(message: String) {
+        nativeGameError(rawUri, message)
+        runOnUiThread {
+            if (!isDestroyed && glLaunchSerial == launchToken) {
+                onGameLaunchAborted(rawUri, message)
+            }
+        }
+    }
     val uri = try { Uri.parse(rawUri) } catch (_: Exception) {
-        nativeGameError(rawUri, "Invalid ROM URI")
+        failLaunch("Invalid ROM URI")
         return
     }
     val queuedAt = SystemClock.elapsedRealtime()
@@ -189,7 +198,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                 SlotLog.i(TAG, "Slot launch waited ${it}ms for ${shared.stem}'s save export")
             }
             slotFolder.copyPercent()?.let { percent ->
-                nativeGameError(rawUri, when (percent) {
+                failLaunch(when (percent) {
                     101 -> "say:Preparing your slot. folder…"
                     100 -> "say:Finalizing your slot. folder…"
                     else -> "say:Copying to your slot. folder… $percent%"
@@ -207,7 +216,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                     GameKeys.key(rawUri), GameKeys.legacyKey(rawUri))
                 if (!slotFolder.awaitGameFiles(own, 15_000L)) {
                     SlotLog.w(TAG, "Slot folder still bringing ${shared.stem}'s files: not launched")
-                    nativeGameError(rawUri, "say:Still copying this game's saves from your slot. folder. Try again in a moment.")
+                    failLaunch("say:Still copying this game's saves from your slot. folder. Try again in a moment.")
                     return@execute
                 }
             }
@@ -216,14 +225,14 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
             }
             val importAt = SystemClock.elapsedRealtime()
             if (!settleDeletedOutside(shared)) {
-                nativeGameError(rawUri, "quiet:Deleted save choice cancelled")
+                failLaunch("quiet:Deleted save choice cancelled")
                 return@execute
             }
             // Two different saves met in the slot. folder (beta39): the
             // player says which one this game starts from.
             slotFolder.twoSavesFor(shared)?.let { two ->
                 val handheldWanted = askTwoSaves(shared.stem, two) ?: run {
-                    nativeGameError(rawUri, "quiet:Two saves choice cancelled")
+                    failLaunch("quiet:Two saves choice cancelled")
                     return@execute
                 }
                 val useSetAside = handheldWanted == two.handheldSetAside
@@ -247,7 +256,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                     } catch (error: RetroArchStorage.FolderSaveChanged) {
                         folderChoice = askFolderSave()
                         if (folderChoice == null) {
-                            nativeGameError(rawUri, "Save choice cancelled")
+                            failLaunch("Save choice cancelled")
                             return@execute
                         }
                     } catch (error: RetroArchStorage.SaveConflict) {
@@ -258,7 +267,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                         SlotLog.w(TAG, "Conflicting mGBA/gpSP SRAM needs explicit choice", error)
                         when (val choice = askSharedGbaConflict()) {
                             SharedGbaChoice.CANCEL -> {
-                                nativeGameError(rawUri, "Shared save selection cancelled")
+                                failLaunch("Shared save selection cancelled")
                                 return@execute
                             }
                             SharedGbaChoice.MGBA, SharedGbaChoice.GPSP -> {
@@ -344,7 +353,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                         shared.shareGbaSaves, previous, core, exists)) {
                     when (askCoreSwitchResume(core)) {
                         CoreStateChoice.CANCEL -> {
-                            nativeGameError(rawUri, "Core switch cancelled")
+                            failLaunch("Core switch cancelled")
                             return@execute
                         }
                         CoreStateChoice.EXISTING -> {
@@ -409,12 +418,16 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                 "old names=${copyAt - carryAt}ms, ROM copy=${romReadyAt - copyAt}ms, save target=${targetMs}ms, " +
                 "slot. folder=${importAt - folderWaitAt}ms, RetroArch folders=${rommStartAt - importAt}ms, " +
                 "RomM=${rommMs}ms, rest=${readyAt - rommStartAt - rommMs}ms")
+            if (modernUiActive && glLaunchSerial != launchToken) {
+                SlotLog.i(TAG, "Discarding cancelled launch ready signal for $rawUri")
+                return@execute
+            }
             nativeSetNextResumeMode(resumeChoice)
             nativeGameReady(rawUri, target.absolutePath)
             if (ext == "gba") prefs.edit().putString("last_gba_core_$digest", core).apply()
         } catch (error: Exception) {
             SlotLog.e(TAG, "Could not prepare ROM ($step)", error)
-            nativeGameError(rawUri, "$step: " + (error.message ?: "Cannot open ROM"))
+            failLaunch("$step: " + (error.message ?: "Cannot open ROM"))
         } finally {
             RomWarmCache.launching.compareAndSet(rawUri, null)
         }

@@ -619,6 +619,7 @@ impl Engine {
             rewind_accum: 0.0,
             awaiting_game: false,
             direct_play: false,
+            direct_ready: None,
             android_handed: false,
             android_powering: false,
             android_back_at: None,

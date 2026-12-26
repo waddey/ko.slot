@@ -170,7 +170,9 @@ enum Input {
 static INPUT: Mutex<VecDeque<Input>> = Mutex::new(VecDeque::new());
 static REQUEST: Mutex<Option<String>> = Mutex::new(None);
 /// True when the lightweight Kotlin console UI owns the home/menu surface.
-pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(false);
+/// Defaults to `true` in production builds and `false` under `#[cfg(test)]`
+/// so headless Classic GL render/menu regression tests exercise the full pipeline.
+pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(!cfg!(test));
 /// Settings > Systems > Android's options as MainAndroidGames reads them
 /// (settings::android_options).
 pub(crate) static ANDROID_OPTIONS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
@@ -728,7 +730,7 @@ enum ShelfOverlay {
     Apps,
 }
 
-const MENU_TEXT: [&str; 207] = [
+const MENU_TEXT: [&str; 208] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -941,21 +943,22 @@ const MENU_TEXT: [&str; 207] = [
     "Compact Labels",                     // 204, Interface: Auto / On / Off
     "Extra Keys",                         // 205, Interface: Ayaneo 753/754 mapping
     "Platforms",                          // 206, Library: toggle visible platforms
+    "Modern Kotlin UI",                   // 207, Interface: switch back to slot. Lite Kotlin UI
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
-const SYSTEM_ORDER: [Platform; 17] = crate::organizer::DEFAULT_SYSTEMS;
+const SYSTEM_ORDER: [Platform; 16] = crate::organizer::DEFAULT_SYSTEMS;
 /// Each system's page title, in SYSTEM_ORDER.
-const SYSTEM_TITLES: [usize; 17] = {
-    let mut titles = [0; 17];
+const SYSTEM_TITLES: [usize; 16] = {
+    let mut titles = [0; 16];
     let mut i = 0;
-    while i < 17 {
+    while i < 16 {
         titles[i] = match SYSTEM_ORDER[i] {
             Platform::Gba => 91, Platform::Gbc => 92, Platform::Gb => 93,
             Platform::Nes => 121, Platform::Snes => 122, Platform::Md => 123,
             Platform::Sms => 157, Platform::Gg => 158, Platform::Ngp => 159, Platform::Ws => 160,
             Platform::Lynx => 161, Platform::Pokemini => 162, Platform::Pico8 => 180,
-            Platform::NeoGeo | Platform::Arcade => 182, Platform::Pce => 183, Platform::Android => 194,
+            Platform::NeoGeo => 182, Platform::Pce => 183, Platform::Android => 194,
         };
         i += 1;
     }
@@ -1794,11 +1797,13 @@ const INTERFACE_PAGE_KEYS: [usize; 8] = [
     18, usize::MAX, 19, 20, SHELVES_LAYOUT_KEY, usize::MAX,
     COMPACT_LABELS_KEY, EXTRA_KEYS_KEY,
 ];
-/// Interface > Low-RAM Mode (kept for stable key indices; mode is automatic), Compact Labels, Extra Keys.
+/// Interface > Low-RAM Mode & Modern UI (kept for stable indices).
 #[allow(dead_code)]
 const LOW_RAM_MODE_KEY: usize = 210;
 const COMPACT_LABELS_KEY: usize = 211;
 const EXTRA_KEYS_KEY: usize = 212;
+#[allow(dead_code)]
+const MODERN_UI_KEY: usize = 213;
 /// Interface > Cart Shadow's value.
 const CART_SHADOW_KEY: usize = 177;
 /// Interface > Shelves' value.
@@ -2128,6 +2133,8 @@ struct Engine {
     awaiting_game: bool,
     /// Launched straight from Kotlin console UI: skip insert/eject animations.
     direct_play: bool,
+    /// Holds a staged ROM path if Kotlin's parallel loadGameFromSaf finished before DirectLaunch ran.
+    direct_ready: Option<(String, String)>,
     /// The inserted Android game was handed to Android: slot. waits for it
     /// to come back, the cart seated, then ejects it.
     android_handed: bool,
@@ -2701,6 +2708,8 @@ impl Engine {
                     self.awaiting_game = false;
                     self.prepared_rom = Some(path);
                     crate::frame_watch::rom_ready();
+                } else if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+                    self.direct_ready = Some((uri, path));
                 }
             }
             Input::DirectLaunch { uri, fresh } => {
@@ -2713,6 +2722,23 @@ impl Engine {
                         }
                     }
                 }
+                if found.is_none() {
+                    let entry = {
+                        let state = LIBRARY.lock().unwrap_or_else(|e| e.into_inner());
+                        state.entries.as_ref()
+                            .and_then(|entries| entries.iter().find(|e| e.uri == uri))
+                            .cloned()
+                    };
+                    if let Some(entry) = entry {
+                        let buckets = crate::library::carts_by_platform(&[entry]);
+                        if let Some((sid, mut carts)) = buckets.into_iter().enumerate().find(|(_, v)| !v.is_empty()) {
+                            if sid < self.shelves.len() {
+                                self.shelves[sid].carts.push(carts.remove(0));
+                                found = Some((sid, self.shelves[sid].carts.len() - 1));
+                            }
+                        }
+                    }
+                }
                 if let Some((sid, idx)) = found {
                     self.active = sid;
                     self.shelves[sid].select(idx);
@@ -2720,18 +2746,31 @@ impl Engine {
                     self.fresh_launch = fresh;
                     self.direct_play = true;
                     self.inserted = true;
-                    self.awaiting_game = true;
                     self.progress = 1.0;
                     self.insert_started = Some(Instant::now());
                     self.overlay = ShelfOverlay::None;
-                    self.prepared_rom = None;
                     self.pending_game = None;
                     self.screen_ready = None;
                     self.exiting_screen = false;
+                    self.eject_hold_remaining = 0.0;
                     self.eject_sound_armed = false;
-                    *REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(uri);
+                    self.a_down_at = None;
+                    self.buttons = 0;
+                    if let Some((_, path)) = self.direct_ready.take().filter(|(u, _)| u == &uri) {
+                        self.awaiting_game = false;
+                        self.prepared_rom = Some(path);
+                        crate::frame_watch::rom_ready();
+                    } else {
+                        self.awaiting_game = true;
+                        self.prepared_rom = None;
+                    }
                     crate::frame_watch::insert_started();
                 } else {
+                    self.direct_play = false;
+                    self.inserted = false;
+                    self.awaiting_game = false;
+                    self.requested_uri = None;
+                    self.prepared_rom = None;
                     set_message("Game not found in library.".into());
                 }
             }
@@ -3615,7 +3654,7 @@ impl Engine {
             frame_phases.submit_setup_us = submit_started.elapsed().as_micros() as u64;
             let build_started = Instant::now();
             let mut commands = Vec::new();
-            if self.screen_power < 1.0 {
+            if self.screen_power < 1.0 && !KOTLIN_UI_MODE.load(Ordering::Acquire) {
                 // Native Slot v1.7 draws the seated cart and slot behind the
                 // CRT picture while the LCD grows to full width (220ms).
                 // We use the existing GamePass screen-power shader, without
@@ -3707,6 +3746,20 @@ impl Engine {
         self.frame_delay.reset();
         // Shelf mode is not emulation: do not merge idle UI into game phases.
         FRAME_PHASE_PROBE.with(|probe| *probe.borrow_mut() = None);
+        if KOTLIN_UI_MODE.load(Ordering::Acquire) {
+            let commands = [Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: out_w() as f32,
+                h: OUT_H as f32,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            }];
+            self.gpu.fit(self.size);
+            self.gpu.begin_frame();
+            self.gpu.draw_list(&commands);
+            self.gpu.end_frame(self.size);
+            return;
+        }
         let ms = self.born.elapsed().as_millis() as u64;
         // A refusal is a 300ms effect, not a persistent render mode.
         // Previously a single SELECT on a single-core cart left Some forever,

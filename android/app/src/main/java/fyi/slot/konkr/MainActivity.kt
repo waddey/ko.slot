@@ -437,7 +437,12 @@ open class MainActivity : Activity() {
                     version, automatic)
             }
         }.apply {
-            onProgress = { percent -> if (!isDestroyed) nativeUpdateProgress(percent) }
+            onProgress = { percent ->
+                if (!isDestroyed) {
+                    nativeUpdateProgress(percent)
+                    consoleShell?.setUpdateProgress(percent)
+                }
+            }
         }
     }
     /** The slot. folder (2.5): the mirror on the card that travels. */
@@ -548,9 +553,18 @@ open class MainActivity : Activity() {
     // Controllers last sent to slot. (nativeControllers), by device id.
     internal val knownControllers = HashSet<Int>()
     internal val controllerListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = pushControllers()
-        override fun onInputDeviceRemoved(deviceId: Int) = pushControllers()
-        override fun onInputDeviceChanged(deviceId: Int) = pushControllers()
+        override fun onInputDeviceAdded(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
+        override fun onInputDeviceChanged(deviceId: Int) {
+            pushControllers()
+            consoleShell?.onControllersChanged()
+        }
     }
     internal var stickForwarded = false
     @Volatile internal var latestVsyncFrameNs = 0L
@@ -573,7 +587,7 @@ open class MainActivity : Activity() {
     // and the shelf render continuously.
     internal val vsyncCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!displaySyncApplied || raSwapLoopApplied || !resumed || isDestroyed) return
+            if (!hasView || !displaySyncApplied || raSwapLoopApplied || !resumed || isDestroyed) return
             recordVsync(frameTimeNanos)
             view.requestRender()
             Choreographer.getInstance().postFrameCallback(this)
@@ -648,9 +662,15 @@ open class MainActivity : Activity() {
             if (modernUiActive && glGameSessionActive) {
                 if (labelsPlaying) {
                     glGameHasStarted = true
-                    glLoadingVeil?.let { rootFrame?.removeView(it); glLoadingVeil = null }
+                    glLaunchStartedAt = 0L
                 } else if (glGameHasStarted) {
                     returnToConsoleUi()
+                    return
+                } else if (glLaunchStartedAt > 0L &&
+                    SystemClock.uptimeMillis() - glLaunchStartedAt >= 10_000L
+                ) {
+                    SlotLog.w(TAG, "Core launch watchdog triggered after 10s for ${glLaunchUri.orEmpty()}")
+                    abortGameLaunch("Couldn't start game — returned home.")
                     return
                 }
             }
@@ -845,6 +865,15 @@ open class MainActivity : Activity() {
                 ).any { concise.contains(it, ignoreCase = true) }
                 SlotToast.makeText(this@MainActivity, concise,
                     if (needsAction) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+                if (modernUiActive && glGameSessionActive && !glGameHasStarted && !nativeIsPlaying() &&
+                    (needsAction ||
+                        message.contains("not found", ignoreCase = true) ||
+                        message.contains("choose your rom", ignoreCase = true) ||
+                        message.contains("unsupported", ignoreCase = true))
+                ) {
+                    abortGameLaunch(toastMessage = null)
+                    return
+                }
             }
             // RetroArch-like achievement widget: cached official badge and
             // original Slot label font. Foreground-only, in our Activity frame,
@@ -962,12 +991,15 @@ open class MainActivity : Activity() {
     internal var consoleShell: fyi.slot.konkr.ui.ConsoleShellView? = null
     internal var inGameMenu: fyi.slot.konkr.ui.InGameMenuOverlay? = null
     internal var inGameKeyMapper: fyi.slot.konkr.input.KeyMapperOverlay? = null
-    internal var glLoadingVeil: View? = null
     internal var rootFrame: FrameLayout? = null
     internal var glRenderer: GLSurfaceView.Renderer? = null
     internal var modernUiActive: Boolean = false
     internal var glGameSessionActive: Boolean = false
     internal var glGameHasStarted: Boolean = false
+    internal var glLaunchStartedAt: Long = 0L
+    internal var glLaunchSerial: Int = 0
+    internal var glLaunchUri: String? = null
+    internal var activeGameEntry: RomLibrary.IndexEntry? = null
     internal var activeGamePlatform: String? = null
     internal var activeGameTitle: String = ""
     internal var startupSplash: View? = null
@@ -1030,8 +1062,8 @@ open class MainActivity : Activity() {
         nativeSetLowRam(isLowRam)
         LowRamPrefs.packed = nativeLowRamOptions()
         keyEngine = fyi.slot.konkr.input.ConsoleKeyEngine(filesDir)
-        modernUiActive = fyi.slot.konkr.ui.ConsoleStore.isModernUiEnabled(this)
-        nativeSetKotlinUi(modernUiActive)
+        modernUiActive = true
+        nativeSetKotlinUi(true)
         // The slot. canvas takes the display's shape (3:2 on the KONKR, 16:9,
         // 4:3...) before the renderer builds its first face.
         windowManager.maximumWindowMetrics.bounds.let { panel ->
@@ -1249,25 +1281,15 @@ open class MainActivity : Activity() {
         glRenderer = renderer
         val frame = FrameLayout(this)
         rootFrame = frame
-        if (!modernUiActive) {
-            view = SlotPresenter(this, renderer)
-            frame.addView(view.surfaceView, FrameLayout.LayoutParams(-1, -1))
-        }
-        shelfStatus = SlotStatusIndicators(this, frame)
-        taskIndicators = SlotShelfTaskIndicators(this, frame)
-        libraryRefreshIndicator = taskIndicators.library
-        autoLabelIndicator = taskIndicators.labels
+        // Classic Cartridge UI, shelf status icons, and GL startup splash are retired.
         // A game now unzipped shows its .zip's label at once (3.2.2).
         CartLabelPaths.carried = { uri -> autoLabelUpdates.add(uri) }
-        // There is no Android status view: the native Slot renderer owns all
-        // shelf messages and controller hints, even during ROM rescanning.
         performanceHud = TextView(this).apply {
             typeface = SlotUi.font(this@MainActivity)
             textSize = 10.5f
             letterSpacing = .05f
             setTextColor(Color.argb(230, 242, 242, 245))
-            // Subtle translucent HUD; keep the game visible behind it.
-            setBackgroundColor(Color.argb(166, 23, 22, 25))
+            setBackgroundColor(Color.argb(200, 0x16, 0x19, 0x20))
             setPadding(10, 5, 10, 5)
             isClickable = false
             isFocusable = false
@@ -1281,27 +1303,17 @@ open class MainActivity : Activity() {
         raAchievementOverlay = RaAchievementOverlay(this, frame)
         lidCover = LidCover(this) { if (::shelfStatus.isInitialized) shelfStatus else null }
         if (RgRotate.device) {
-            // Android's own rotation (Anbernic "Direction follows system")
-            // turns a frozen snapshot for 0.35 s over slot.'s cover
-            // animation (videos, Siham 2026-11-14). A straight cut (446)
-            // still showed slot.'s last frames sideways for 0.2 s: seamless
-            // keeps each frame in the orientation it was drawn for.
             window.attributes = window.attributes.apply {
                 rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
             }
         }
-        if (modernUiActive) {
-            mountConsoleUi(frame)
-        } else {
-            showSlotStartupSplash(frame)
-        }
+        mountConsoleUi(frame)
         setContentView(frame)
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        )
         immersive()
-        if (!modernUiActive) {
-            uiHandler.post(pulse)
-            uiHandler.removeCallbacks(rumblePulse)
-            uiHandler.post(rumblePulse)
-        }
         if (!cleanSignOut) {
             uiHandler.postDelayed({
                 SlotToast.makeText(this,
@@ -1397,33 +1409,16 @@ open class MainActivity : Activity() {
             }
             return true
         }
-        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            LowRamPrefs.packed = nativeLowRamOptions()
-            when (LowRamPrefs.extraKeysMode) {
-                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
-                    if (event.repeatCount == 0) {
-                        EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_MODE)
-                        warmedCandidate.set(null)
-                        nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, true)
-                        wakeCarouselRender()
-                    }
-                    return true
-                }
-                LowRamPrefs.EXTRA_KEYS_EJECT -> {
-                    if (event.repeatCount == 0) {
-                        warmedCandidate.set(null)
-                        wakeCarouselRender()
-                        if (nativeIsPlaying()) {
-                            nativeExitGame()
-                        } else {
-                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, true)
-                            nativeKey(KeyEvent.KEYCODE_BUTTON_B, false)
-                        }
-                    }
-                    return true
-                }
-                else -> {}
+        if (::keyEngine.isInitialized && keyEngine.isSpaceOrExtraKey(this, keyCode, event)) {
+            if (fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT &&
+                event.repeatCount == 0
+            ) {
+                EmulationDiagnostics.input(keyCode, true, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+                warmedCandidate.set(null)
+                wakeCarouselRender()
+                nativeKey(KeyEvent.KEYCODE_BUTTON_SELECT, true)
             }
+            return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             onBackPressed()
@@ -1533,10 +1528,30 @@ open class MainActivity : Activity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!duplicate && modernUiActive) {
+            val code = event.keyCode
+            val isSystemKey = code == KeyEvent.KEYCODE_VOLUME_UP ||
+                code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                code == KeyEvent.KEYCODE_VOLUME_MUTE ||
+                code == KeyEvent.KEYCODE_POWER
+            if (!isSystemKey && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
+                val pressed = event.action == KeyEvent.ACTION_DOWN
+                if (handleModernKey(code, event, pressed)) return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!duplicate && modernUiActive && handleModernMotion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (duplicate) return
-        if (hasFocus && ::view.isInitialized) {
+        if (hasFocus) {
             requestUnbufferedJoystick()
             if (pendingUpdateInstall.hasPending) uiHandler.post { maybeOpenUpdateInstaller() }
         }
@@ -1638,19 +1653,14 @@ open class MainActivity : Activity() {
             }
             return true
         }
-        if (LowRamPrefs.isAyaneoExtraKey(keyCode, event)) {
-            LowRamPrefs.packed = nativeLowRamOptions()
-            when (LowRamPrefs.extraKeysMode) {
-                LowRamPrefs.EXTRA_KEYS_SLOT_CAP -> {
-                    EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_MODE)
-                    warmedCandidate.set(null)
-                    wakeCarouselRender()
-                    nativeKey(KeyEvent.KEYCODE_BUTTON_MODE, false)
-                    return true
-                }
-                LowRamPrefs.EXTRA_KEYS_EJECT -> return true
-                else -> {}
+        if (::keyEngine.isInitialized && keyEngine.isSpaceOrExtraKey(this, keyCode, event)) {
+            if (fyi.slot.konkr.ui.ConsoleStore.spaceKeyAction(this) == fyi.slot.konkr.ui.SpaceKeyAction.SELECT) {
+                EmulationDiagnostics.input(keyCode, false, event, KeyEvent.KEYCODE_BUTTON_SELECT)
+                warmedCandidate.set(null)
+                wakeCarouselRender()
+                nativeKey(KeyEvent.KEYCODE_BUTTON_SELECT, false)
             }
+            return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) return true
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
@@ -1667,6 +1677,14 @@ open class MainActivity : Activity() {
     @Deprecated("Android 12 back key")
     override fun onBackPressed() {
         if (duplicate) return
+        if (modernUiActive && glGameSessionActive && !glGameHasStarted && !nativeIsPlaying()) {
+            abortGameLaunch("Launch cancelled")
+            return
+        }
+        if (modernUiActive && !glGameSessionActive) {
+            consoleShell?.handleAction(fyi.slot.konkr.input.ConsoleAction.BACK)
+            return
+        }
         warmedCandidate.set(null)
         wakeCarouselRender()
         if (nativeIsPlaying()) {
@@ -1826,14 +1844,21 @@ open class MainActivity : Activity() {
         pico8Worker.shutdownNow()
         raLoginWorker.shutdownNow()
         raSmartWorker.shutdownNow()
+        screenshotWorker.shutdownNow()
+        studioArtWorker.shutdownNow()
+        rommSync.shutdownNow()
         gameLoader.shutdownNow()
         // A save's copy under way finishes: never cut in the middle.
         saveExports.shutdown()
         romWarmWorker.shutdownNow()
         autoLabelsWorker.shutdownNow()
         androidGamesWorker.shutdownNow()
+        slotUpdater.onStatusChange = null
+        slotUpdater.onProgress = {}
+        cancelPendingRomWarm()
         uiHandler.removeCallbacks(pulse)
         uiHandler.removeCallbacks(rumblePulse)
+        uiHandler.removeCallbacksAndMessages(null)
         stopRumble()
         synchronized(raSmartForeground) { raSmartForeground.notifyAll() }
         if (::raAchievementOverlay.isInitialized) raAchievementOverlay.destroy()
@@ -1848,7 +1873,25 @@ open class MainActivity : Activity() {
     /** Paused by the Home Android sends for the RG Rotate's held middle
      *  button, which slot. (the home app) answers itself: no suspend, the
      *  eject carries on as smoothly as SELECT + START. */
-    internal var homeHoldPause = false
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            super.onTrimMemory(level)
+            if (duplicate) return
+            when {
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
+                    consoleShell?.trimArtCache(clearAll = true)
+                level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ->
+                    consoleShell?.trimArtCache(clearAll = false)
+            }
+        }
+
+        override fun onLowMemory() {
+            super.onLowMemory()
+            if (!duplicate) consoleShell?.trimArtCache(clearAll = true)
+        }
+
+        internal var homeHoldPause = false
 
     override fun onPause() {
         if (duplicate) {
@@ -1899,6 +1942,10 @@ open class MainActivity : Activity() {
         stopRumble()
         stopSensors()
         carouselDozing = false
+        cancelPendingRomWarm()
+        resetModernChordState()
+        consoleShell?.pauseSystemMonitors()
+        consoleShell?.dismissKeyboard()
         // Rust nativeSuspend aborts discovery/linked play; never keep a
         // multicast lock across Android background sleep.
         releaseLinkMulticast()
@@ -1913,16 +1960,18 @@ open class MainActivity : Activity() {
         }
         stopAudio()
         cartSounds.pause()
-        // Preserve SRAM and automatic resume state while the GL context is still current.
-        if (hasView && (!modernUiActive || glGameSessionActive)) {
+        // Preserve SRAM and automatic resume state only when a game is actually running.
+        if (hasView && glGameSessionActive && nativeIsPlaying()) {
             val complete = CountDownLatch(1)
             view.queueEvent { try { nativeSuspend() } finally { complete.countDown() } }
             try {
-                if (!complete.await(2, TimeUnit.SECONDS)) SlotLog.w(TAG, "Suspend save timed out")
+                if (!complete.await(1200, TimeUnit.MILLISECONDS)) SlotLog.w(TAG, "Suspend save timed out")
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
-            view.onPause()
+            runCatching { view.onPause() }
+        } else if (hasView && glGameSessionActive) {
+            runCatching { view.onPause() }
         }
         // The final SRAM write above can enqueue a RetroArch/Sync export.
         drainPendingSaveFlush()
@@ -1969,7 +2018,9 @@ open class MainActivity : Activity() {
         if (!slotFolderResumedBefore) {
             // APPS' list and icons ready before it first opens, once the
             // start is over; none while a game plays (AppsCatalog).
-            uiHandler.postDelayed({ if (!isDestroyed) AppsCatalog.refresh(this) }, 10_000L)
+            if (!modernUiActive) {
+                uiHandler.postDelayed({ if (!isDestroyed) AppsCatalog.refresh(this) }, 10_000L)
+            }
             // At the start, the copy both ways begins at once: the games'
             // saves, states and settings never touch the shelf, and the rest
             // waits for the shelf (queueSecondary). The first game waited
@@ -2006,7 +2057,7 @@ open class MainActivity : Activity() {
             uiHandler.post(pulse)
             uiHandler.post(rumblePulse)
         }
-        if (::shelfStatus.isInitialized) shelfStatus.onResume()
+        if (!modernUiActive && ::shelfStatus.isInitialized) shelfStatus.onResume()
         if (::lidCover.isInitialized) lidCover.onResume()
         // Android's quick settings may return without a fresh onAvailable().
         // Waking a retry is safe even when no network is present.
@@ -2016,7 +2067,7 @@ open class MainActivity : Activity() {
             startRaSmartCache()
         }
         startAutoCartLabels()
-        refreshAndroidGames()
+        if (!modernUiActive) refreshAndroidGames()
         pushAndroidStatus()
         slotUpdater.onForeground()
         lastStatusPoll = -15000L
@@ -2028,6 +2079,8 @@ open class MainActivity : Activity() {
             updateDisplaySyncMode()
         }
         if (modernUiActive && !glGameSessionActive) {
+            consoleShell?.resumeSystemMonitors()
+            consoleShell?.dismissKeyboard()
             consoleShell?.refreshState()
         }
         immersive()

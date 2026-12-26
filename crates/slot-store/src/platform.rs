@@ -30,29 +30,27 @@ pub enum Platform {
     NeoGeo,
     /// PC Engine, TurboGrafx-16 and SuperGrafx HuCards: one shelf.
     Pce,
-    /// Arcade ROM sets (CPS1/2/3, Capcom, Konami, Sega, Cave, etc.) via full FinalBurn Neo.
-    Arcade,
     /// The Android games installed on the device (3.5.0): no ROM, no core
     /// of slot.'s; a cart starts the game's own app.
     Android,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 17] = [
+    pub const ALL: [Platform; 16] = [
         Platform::Gba, Platform::Gb, Platform::Gbc,
         Platform::Nes, Platform::Snes, Platform::Md,
         Platform::Sms, Platform::Gg, Platform::Ngp, Platform::Ws,
         Platform::Lynx, Platform::Pokemini, Platform::Pico8,
-        Platform::NeoGeo, Platform::Pce, Platform::Arcade, Platform::Android,
+        Platform::NeoGeo, Platform::Pce, Platform::Android,
     ];
 
     /// The systems slot. emulates: every one but Android's games.
-    pub const EMULATED: [Platform; 16] = [
+    pub const EMULATED: [Platform; 15] = [
         Platform::Gba, Platform::Gb, Platform::Gbc,
         Platform::Nes, Platform::Snes, Platform::Md,
         Platform::Sms, Platform::Gg, Platform::Ngp, Platform::Ws,
         Platform::Lynx, Platform::Pokemini, Platform::Pico8,
-        Platform::NeoGeo, Platform::Pce, Platform::Arcade,
+        Platform::NeoGeo, Platform::Pce,
     ];
 
     /// An Android game: its cart starts an installed app, not a ROM.
@@ -93,8 +91,8 @@ impl Platform {
         if self == Platform::Pico8 && !pico8_name(path) {
             return false;
         }
-        // The Neo Geo / Arcade BIOS sets sit beside the games: never a cart.
-        if matches!(self, Platform::NeoGeo | Platform::Arcade) && neogeo_bios_name(path) {
+        // The Neo Geo BIOS sets sit beside the games: never a cart.
+        if self == Platform::NeoGeo && neogeo_bios_name(path) {
             return false;
         }
         path.extension()

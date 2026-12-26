@@ -68,11 +68,11 @@ internal fun MainActivity.isBuiltIn(device: InputDevice): Boolean =
 /** A key (or hat direction) of a controller: to Settings > Controls. */
 internal fun MainActivity.sendKey(event: InputEvent, code: Int, pressed: Boolean, stick: Boolean = false) {
     val device = controllerOf(event)
-    if (device == null) {
+    if (device == null || !isController(device)) {
         nativeKey(code, pressed)
         return
     }
-    if (event.deviceId !in knownControllers && isController(device)) pushControllers()
+    if (event.deviceId !in knownControllers) pushControllers()
     nativePadKey(event.deviceId, code, pressed, stick)
 }
 
@@ -166,7 +166,8 @@ internal fun MainActivity.sendTouch(event: MotionEvent) {
 // the window and follows the focused view, so it is renewed whenever
 // the window gains focus, on both the game view and the window root.
 internal fun MainActivity.requestUnbufferedJoystick() {
-    for (target in listOf<View>(view.surfaceView, window.decorView)) {
+    val targets = if (hasView) listOf<View>(view.surfaceView, window.decorView) else listOf<View>(window.decorView)
+    for (target in targets) {
         target.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
         target.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK)
     }

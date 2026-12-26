@@ -32,7 +32,7 @@ pub struct System {
     pub handheld: bool,
 }
 
-pub const SYSTEMS: [System; 17] = [
+pub const SYSTEMS: [System; 16] = [
     System {
         platform: Platform::Gba, name: "Game Boy Advance", dir: "GBA",
         extensions: &["gba"], folders: &["gba"], romm: &["gba"],
@@ -151,15 +151,6 @@ pub const SYSTEMS: [System; 17] = [
         romm: &["turbografx16--1", "pc-engine", "pcengine", "tg16", "supergrafx"],
         retroachievements: 8, screenscraper: 31,
         cores: [Core::BeetlePceFast, Core::BeetlePce], picture: (256, 224), handheld: false,
-    },
-    // Full FinalBurn Neo arcade sets (.zip / .7z): CPS1/2/3, Capcom, Konami,
-    // Sega, Cave, etc. RetroAchievements Arcade console id is 27.
-    System {
-        platform: Platform::Arcade, name: "Arcade", dir: "ARCADE",
-        extensions: &["zip", "7z"], folders: &["arcade", "fbneo", "cps1", "cps2", "cps3", "mame"],
-        romm: &["arcade", "fbneo", "cps1", "cps2", "cps3", "mame"],
-        retroachievements: 27, screenscraper: 75,
-        cores: [Core::FbNeo, Core::FbNeo], picture: (320, 224), handheld: false,
     },
     // The installed Android games (3.5.0): their own apps play them. No
     // files, folders, RomM, RetroAchievements or ScreenScraper; Core::Android
