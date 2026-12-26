@@ -72,7 +72,11 @@ internal object RomWarmCache {
             } catch (_: RomSource.NeoGeoSet) { Systems.NEOGEO_SET
             } catch (_: Exception) { return }
         } else name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
-        val limit = if (Systems.platformFor(ext) == Systems.NEOGEO) MAX_NEOGEO else MAX_ROM
+        val limit = when (Systems.platformFor(ext)) {
+            Systems.PSP -> return
+            Systems.NEOGEO -> MAX_NEOGEO
+            else -> MAX_ROM
+        }
         val digest = GameKeys.digest(rawUri)
         val dir = File(context.cacheDir, "rom-cache").apply { mkdirs() }
         val target = File(dir, "$digest.$ext")

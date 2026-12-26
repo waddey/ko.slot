@@ -31,9 +31,15 @@ internal object RomSource {
      *  commercial ones are about 100 MB). */
     const val MAX_NEOGEO_BYTES: Long = 256L * 1024 * 1024
 
+    /** Maximum PSP disc image size (ISO/CSO/CHD/PBP). */
+    const val MAX_PSP_BYTES: Long = 2048L * 1024 * 1024
+
     /** The most a cartridge of this extension may hold. */
-    fun maxRomBytes(ext: String): Long =
-        if (Systems.platformFor(ext) == Systems.NEOGEO) MAX_NEOGEO_BYTES else MAX_ROM_BYTES
+    fun maxRomBytes(ext: String): Long = when (Systems.platformFor(ext)) {
+        Systems.NEOGEO -> MAX_NEOGEO_BYTES
+        Systems.PSP -> MAX_PSP_BYTES
+        else -> MAX_ROM_BYTES
+    }
 
     /** A Neo Geo set's ROM chip as MAME and FinalBurn Neo name them:
      *  201-p1.p1, 201-c1.c1, 232-m1.m1, k2k4s-p1.bin... */

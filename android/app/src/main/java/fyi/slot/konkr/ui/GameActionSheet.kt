@@ -25,8 +25,11 @@ internal class GameActionSheet(
     private var isFavorite: Boolean,
     private val currentCore: String?,
     private val kidSafe: Boolean = false,
+    private val playtimeSubtitle: String = "",
+    private val collectionCount: Int = 0,
     private val onPlay: (fresh: Boolean) -> Unit,
     private val onToggleFavorite: () -> Boolean,
+    private val onManageCollections: (() -> Unit)? = null,
     private val onSelectCore: ((String) -> Unit)?,
     private val onHide: (() -> Unit)?,
     private val onClose: () -> Unit,
@@ -71,7 +74,8 @@ internal class GameActionSheet(
             ellipsize = TextUtils.TruncateAt.END
         })
         textCol.addView(TextView(context).apply {
-            text = ConsoleTheme.platformDisplayName(platform)
+            text = ConsoleTheme.platformDisplayName(platform) +
+                if (playtimeSubtitle.isNotEmpty()) "  ·  $playtimeSubtitle" else ""
             styleLabel(11f, ConsoleTheme.platformAccent(platform))
             setPadding(0, dp(context, 2), 0, 0)
         })
@@ -126,6 +130,16 @@ internal class GameActionSheet(
             isFavorite = onToggleFavorite()
             rebuild()
         })
+        if (onManageCollections != null) {
+            items.add(ActionItem(
+                R.drawable.ic_ui_layers,
+                "Collections",
+                if (collectionCount > 0) "$collectionCount LIST${if (collectionCount == 1) "" else "S"}" else "ADD",
+            ) {
+                onClose()
+                onManageCollections.invoke()
+            })
+        }
         val cores = Systems.row(platform)?.cores?.distinct().orEmpty()
         if (!kidSafe && cores.size > 1 && onSelectCore != null) {
             val cur = activeCore ?: cores.first()

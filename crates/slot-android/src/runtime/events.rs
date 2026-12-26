@@ -379,6 +379,7 @@ impl Engine {
         }
         // The reversed cart animation will emit the original eject sound.
         if !was_direct && (self.progress > 0.0 || self.inserted) { self.eject_sound_armed = true; }
+        self.gpu.set_hw_game(None);
         if let Some(session) = self.game.take() {
             // A durable checkpoint was verified BEFORE taking/drop-
             // ping the session. Never report a false success from a

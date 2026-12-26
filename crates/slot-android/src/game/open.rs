@@ -95,10 +95,9 @@ impl GameSession {
             (linked_boot.is_some() != linked_resume.is_some()) {
             return Err("Invalid isolated Multiplayer boot configuration".into());
         }
-        // The pinned bsnes exposes no game memory, so no achievement can ever
-        // trigger: it runs without RetroAchievements and shows none of its
-        // notices, as RetroArch with that core (Snes9x keeps them).
-        let achievements = achievements.filter(|_| which != Core::Bsnes);
+        // The pinned bsnes exposes no game memory, and PPSSPP disables RA
+        // in this beta to keep memory usage tight.
+        let achievements = achievements.filter(|_| which != Core::Bsnes && which != Core::Ppsspp);
         // PokeDaisy plays with RetroAchievements as mGBA does, in slot.'s
         // softcore (its companion's FLY or PC anywhere would end hardcore).
         if peer_rom.is_some() && (linked_boot.is_none() || which != Core::Mgba) {
@@ -502,6 +501,41 @@ impl GameSession {
                 core.set_option("pce_psgrevision", "HuC6280A");
                 core.set_option("pce_resamp_quality", "0");
             }
+            Core::Ppsspp => {
+                // Bundled HLE assets in BIOS/PPSSPP/ — no BIOS download required.
+                let psp_res = match crate::runtime::PSP_RES_SCALE.load(std::sync::atomic::Ordering::Acquire) {
+                    1 => "480x272",
+                    3 => "1440x816",
+                    _ => "960x544",
+                };
+                let psp_fs = match crate::runtime::PSP_FRAMESKIP.load(std::sync::atomic::Ordering::Acquire) {
+                    1 => "1",
+                    2 => "2",
+                    _ => "0",
+                };
+                let auto_fs = if crate::runtime::PSP_AUTO_FRAMESKIP.load(std::sync::atomic::Ordering::Acquire) {
+                    "enabled"
+                } else {
+                    "disabled"
+                };
+                let btn_pref = if crate::runtime::PSP_CONFIRM_CIRCLE.load(std::sync::atomic::Ordering::Acquire) {
+                    "circle"
+                } else {
+                    "cross"
+                };
+                core.set_option("ppsspp_backend", "opengl");
+                core.set_option("ppsspp_cpu_core", "jit");
+                core.set_option("ppsspp_fast_memory", "enabled");
+                core.set_option("ppsspp_internal_resolution", psp_res);
+                core.set_option("ppsspp_auto_frameskip", auto_fs);
+                core.set_option("ppsspp_frameskip", psp_fs);
+                core.set_option("ppsspp_button_preference", btn_pref);
+                core.set_option("ppsspp_texture_filtering", "auto");
+                core.set_option("ppsspp_block_transfer_gpu", "enabled");
+                core.set_option("ppsspp_io_timing_method", "Fast");
+                core.set_option("ppsspp_ignore_bad_memory_access", "enabled");
+                core.set_option("ppsspp_language", "automatic");
+            }
             Core::PokeMini => {
                 let scale = crate::video_mode::pokemini_scale(crate::runtime::panel_size());
                 core.set_option("pokemini_video_scale", &format!("{scale}x"));
@@ -521,8 +555,8 @@ impl GameSession {
         // memory reads. GB=4 / GBA=5 / GBC=6 use their own libretro maps.
         // Speculative frames never reach it (including GB/GBC Run-Ahead).
         let console = platform.system().retroachievements;
-        // Second-instance Run-Ahead boots its copy from these, solo only.
-        let runahead_secondary_spec = linked_boot.is_none().then(|| crate::runahead_secondary::Spec {
+        // Second-instance Run-Ahead boots its copy from these, solo only (never for PPSSPP).
+        let runahead_secondary_spec = (linked_boot.is_none() && which != Core::Ppsspp).then(|| crate::runahead_secondary::Spec {
             core_file: core_file.to_path_buf(),
             system_dir: bios.clone(),
             scratch_dir: storage.join("RunAheadInstance"),

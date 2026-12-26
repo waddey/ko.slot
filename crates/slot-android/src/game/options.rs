@@ -60,6 +60,14 @@ impl GameSession {
         self.port2 = if self.second_player { buttons } else { 0 };
     }
 
+    pub fn set_analog(&mut self, lx: i16, ly: i16, rx: i16, ry: i16) {
+        self.core.set_analog(lx, ly, rx, ry);
+    }
+
+    pub fn hw_texture(&self) -> Option<(u32, (u32, u32), bool)> {
+        self.core.hw_texture()
+    }
+
     /// Both ports' Controls, resolved by the runtime for this game.
     pub fn set_layouts(&mut self, layouts: [crate::controls::Resolved; 2]) {
         self.layouts = layouts.map(Some);

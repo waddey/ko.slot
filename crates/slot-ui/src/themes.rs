@@ -95,7 +95,7 @@ pub struct ThemeDef {
     pub bars: Bars,
     pub pages: Pages,
     /// Each shelf's Default wallpaper, in mosaic::MOSAIC_KEYS' order.
-    pub shelves: [Mosaic; 19],
+    pub shelves: [Mosaic; 20],
 }
 
 impl ThemeDef {
@@ -403,7 +403,7 @@ pub fn parse(id: &str, text: &str) -> Result<ThemeDef, Vec<String>> {
         light: raw.light,
         bars,
         pages,
-        shelves: shelves.try_into().unwrap_or([none; 19]),
+        shelves: shelves.try_into().unwrap_or([none; 20]),
     })
 }
 

@@ -47,7 +47,7 @@ fn pack(platform: Platform) -> &'static [u8] {
         // reads its own cheat files as core options).
         Platform::NeoGeo => &[],
         // An Android game is its own app: slot. has no cheats for it.
-        Platform::Android => &[],
+        Platform::Psp | Platform::Android => &[],
     }
 }
 

@@ -315,11 +315,14 @@ pub struct GamePass {
     bounds: Option<([f32; 4], Align)>,
     /// Vignette and Curvature over the picture, 0 (off) to 1.
     crt: [f32; 2],
+    /// Hardware-rendered texture `(tex_id, size, bottom_left_origin)` from cores like PPSSPP.
+    hw_frame: Option<(gl::types::GLuint, (u32, u32), bool)>,
 }
 
 impl GamePass {
     pub(crate) fn abandon_context(&mut self) {
         self.context_lost = true;
+        self.hw_frame = None;
         self.caches.get_mut().abandon_context();
         self.drop_royale();
         self.drop_user();
@@ -417,6 +420,7 @@ impl GamePass {
             top: false,
             bounds: None,
             crt: [0.0, 0.0],
+            hw_frame: None,
         })
     }
 
@@ -783,10 +787,19 @@ impl GamePass {
         self.upload_sized(xrgb8888, (SRC_W, SRC_H));
     }
 
+    pub fn set_hw_game(&mut self, hw: Option<(gl::types::GLuint, (u32, u32), bool)>) {
+        self.hw_frame = hw;
+        if let Some((_, size, _)) = hw {
+            self.size = size;
+            self.serial = self.serial.wrapping_add(1);
+        }
+    }
+
     pub fn upload_sized(&mut self, xrgb8888: &[u8], (w, h): (u32, u32)) {
         if w == 0 || h == 0 || xrgb8888.len() < (w * h * 4) as usize {
             return;
         }
+        self.hw_frame = None;
         self.resize(w, h);
         if self.running != Upscaler::Off {
             // A GBA Video picture changes 8 to 12 times a second: the
@@ -911,6 +924,22 @@ impl GamePass {
     }
 
     pub fn draw(&self, quad: &Quad) {
+        if let Some((hw_tex, size, bottom_left)) = self.hw_frame {
+            let (src, _, pic, area) = self.live();
+            let uv = if bottom_left {
+                [src[0], src[1] + src[3], src[2], -src[3]]
+            } else {
+                src
+            };
+            unsafe {
+                gl::BindTexture(gl::TEXTURE_2D, hw_tex);
+                gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::LINEAR as i32);
+                gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::LINEAR as i32);
+            }
+            let readout = self.update_caches(quad, ScreenEffect::None, hw_tex, uv, size, pic, area, true);
+            self.draw_program(ScreenEffect::None, false, hw_tex, quad, uv, size, pic, area, readout);
+            return;
+        }
         let (src, size, pic, area) = self.live();
         let effect = self.shown(false);
         let (user, drawn, own_size) = self.user_pic.get();

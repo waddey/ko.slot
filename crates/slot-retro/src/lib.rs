@@ -1,5 +1,6 @@
 mod core;
 mod ffi;
+mod hw_render;
 mod libretro;
 mod link;
 mod mock;

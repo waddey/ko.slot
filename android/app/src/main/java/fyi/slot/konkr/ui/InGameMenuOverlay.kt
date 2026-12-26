@@ -22,6 +22,7 @@ internal class InGameMenuOverlay(
     context: Context,
     gameTitle: String,
     platform: String?,
+    sleepTimerLabel: String = "",
     private val onResume: () -> Unit,
     private val onRestartGame: (() -> Unit)? = null,
     private val onOpenKeyMapper: () -> Unit,
@@ -64,7 +65,7 @@ internal class InGameMenuOverlay(
             setPadding(dp(context, 12), 0, 0, 0)
         }
         titles.addView(TextView(context).apply {
-            text = "PAUSED"
+            text = if (sleepTimerLabel.isNotEmpty()) "PAUSED  ·  $sleepTimerLabel" else "PAUSED"
             styleLabel(10f, ConsoleTheme.accent)
         })
         titles.addView(TextView(context).apply {

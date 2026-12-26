@@ -130,6 +130,10 @@ pub trait RetroCore: Send {
     /// A second local player's buttons, used by every following solo frame
     /// (real or speculative) until changed. Cores with one player ignore it.
     fn set_port2(&mut self, _input: ButtonMask) {}
+    /// Analog stick axes (-32767..=32767) for cores like PPSSPP.
+    fn set_analog(&mut self, _lx: i16, _ly: i16, _rx: i16, _ry: i16) {}
+    /// Hardware-rendered OpenGL ES texture `(tex_id, (w, h), bottom_left_origin)`.
+    fn hw_texture(&self) -> Option<(u32, (u32, u32), bool)> { None }
     /// The finger on the picture for a core that reads a touchscreen
     /// (libretro's pointer): -0x7fff to 0x7fff across, and down or not.
     fn set_pointer(&mut self, _x: i16, _y: i16, _pressed: bool) {}

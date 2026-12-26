@@ -14,9 +14,9 @@ use crate::rumble::Rumble;
 use crate::sensors;
 
 const VIDEO_BYTES: usize = (GBA_W * GBA_H * 4) as usize;
-/// Largest frame a core hands over at its own size: SNES hi-res and PAL
-/// Mega Drive interlaced (512), PokeDaisy's widest canvas (640x480).
-const NATIVE_MAX: u32 = 640;
+/// Largest frame a core hands over at its own size: SNES hi-res, PAL
+/// Mega Drive interlaced, PokeDaisy, or high-res software fallbacks.
+const NATIVE_MAX: u32 = 1920;
 
 static LIVE: AtomicBool = AtomicBool::new(false);
 // Run-Ahead "second instance": one private prediction copy of the core,
@@ -54,6 +54,11 @@ struct Host {
     inputs: [u16; 2],
     /// A second local player's buttons (NES, SNES, Mega Drive) for solo frames.
     port2: u16,
+    /// Analog stick axes (left/right X/Y, -32767..=32767).
+    analog: [[i16; 2]; 2],
+    /// Hardware-rendered OpenGL ES context (PPSSPP).
+    hw: crate::hw_render::HwRender,
+    username: CString,
     /// The finger on the picture, as libretro's pointer reads it: x, y
     /// (-0x7fff to 0x7fff) and whether it is down (PokeDaisy's touch).
     pointer: (i16, i16, bool),
@@ -225,6 +230,14 @@ unsafe extern "C" fn slot_http_get(url: *const c_char, post: *const c_char, out:
     if hook(&text(url), post.as_deref(), std::path::Path::new(&text(out))) { 0 } else { -1 }
 }
 
+unsafe extern "C" fn hw_get_current_framebuffer() -> usize {
+    with_host(|h| h.hw.fbo as usize).unwrap_or(0)
+}
+
+unsafe extern "C" fn hw_get_proc_address(sym: *const c_char) -> *const c_void {
+    crate::hw_render::get_proc_address(sym)
+}
+
 unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
     match cmd {
         SLOT_GET_HTTP => {
@@ -296,6 +309,56 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 _ => return false,
             };
             with_host(|h| h.format = want).is_some()
+        }
+        SET_HW_RENDER => {
+            if data.is_null() {
+                return false;
+            }
+            let cb = &mut *(data as *mut HwRenderCallback);
+            match cb.context_type {
+                HW_CONTEXT_OPENGLES2 | HW_CONTEXT_OPENGLES3 | HW_CONTEXT_OPENGLES_VERSION => {
+                    cb.get_current_framebuffer = Some(hw_get_current_framebuffer);
+                    cb.get_proc_address = Some(hw_get_proc_address);
+                    let copy = *cb;
+                    with_host(|h| {
+                        h.hw.enabled = true;
+                        h.hw.want_depth = copy.depth;
+                        h.hw.want_stencil = copy.stencil;
+                        h.hw.bottom_left_origin = copy.bottom_left_origin;
+                        h.hw.cb = Some(copy);
+                        h.hw.frame_valid = false;
+                    }).is_some()
+                }
+                _ => false,
+            }
+        }
+        GET_PREFERRED_HW_RENDER => {
+            if data.is_null() {
+                return false;
+            }
+            *(data as *mut c_uint) = if crate::hw_render::HwRender::detect_gles3() {
+                HW_CONTEXT_OPENGLES3
+            } else {
+                HW_CONTEXT_OPENGLES2
+            };
+            true
+        }
+        GET_CORE_OPTIONS_VERSION => false,
+        GET_USERNAME => {
+            if data.is_null() {
+                return false;
+            }
+            with_host(|h| {
+                *(data as *mut *const c_char) = h.username.as_ptr();
+                true
+            }).unwrap_or(false)
+        }
+        GET_LANGUAGE => {
+            if data.is_null() {
+                return false;
+            }
+            *(data as *mut c_uint) = 0;
+            true
         }
         GET_SYSTEM_DIRECTORY | GET_SAVE_DIRECTORY => {
             if data.is_null() {
@@ -590,6 +653,15 @@ unsafe extern "C" fn video_refresh(
     if data.is_null() {
         return;
     }
+    if data as usize == HW_FRAME_BUFFER_VALID {
+        with_host(|h| {
+            if width > 0 && height > 0 {
+                h.frame = (width, height);
+            }
+            h.hw.frame_valid = true;
+        });
+        return;
+    }
     with_host(|h| {
         if h.native {
             copy_native_frame(h, data, width, height, pitch);
@@ -735,7 +807,11 @@ unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
 
 unsafe extern "C" fn input_poll() {}
 
-unsafe extern "C" fn input_state(port: c_uint, device: c_uint, _index: c_uint, id: c_uint) -> i16 {
+unsafe extern "C" fn input_state(port: c_uint, device: c_uint, index: c_uint, id: c_uint) -> i16 {
+    if device == DEVICE_ANALOG {
+        if port != 0 || index > 1 || id > 1 { return 0; }
+        return with_host(|h| h.analog[index as usize][id as usize]).unwrap_or(0);
+    }
     if device == DEVICE_POINTER {
         if port != 0 { return 0; }
         return with_host(|h| {
@@ -1025,6 +1101,9 @@ impl LibretroCore {
             audio: Vec::new(),
             inputs: [0; 2],
             port2: 0,
+            analog: [[0; 2]; 2],
+            hw: crate::hw_render::HwRender::default(),
+            username: CString::new("ko.slot").unwrap(),
             pointer: (0, 0, false),
             shut_down: false,
             memory: Vec::new(),
@@ -1087,6 +1166,9 @@ impl LibretroCore {
     fn unload(&mut self) {
         if !self.loaded {
             return;
+        }
+        if self.host.hw.enabled {
+            self.host.hw.destroy();
         }
         {
             let _a = Active::bind(&mut self.host);
@@ -1443,7 +1525,27 @@ impl RetroCore for LibretroCore {
         };
         self.host.aspect = display_aspect(&av.geometry);
         self.host.timing = None;
-        if self.host.native && av.geometry.base_width > 0 && av.geometry.base_height > 0 {
+        if self.host.hw.enabled {
+            let opt_res = self.host.options.get("ppsspp_internal_resolution")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split_once('x'))
+                .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
+            let (max_w, max_h) = opt_res.unwrap_or_else(|| {
+                (av.geometry.base_width.max(480), av.geometry.base_height.max(272))
+            });
+            let (max_w, max_h) = (max_w.clamp(64, 1920), max_h.clamp(64, 1080));
+            if !self.host.hw.ensure_fbo(max_w, max_h) {
+                return Err(CoreError::Unsupported(
+                    "This GPU could not initialize a hardware framebuffer for PSP.".into(),
+                ));
+            }
+            self.host.frame = (max_w, max_h);
+            if let Some(reset) = self.host.hw.cb.and_then(|c| c.context_reset) {
+                let _a = Active::bind(&mut self.host);
+                unsafe { reset() };
+            }
+            crate::hw_render::HwRender::restore_gl_state();
+        } else if self.host.native && av.geometry.base_width > 0 && av.geometry.base_height > 0 {
             let (w, h) = (av.geometry.base_width.min(NATIVE_MAX), av.geometry.base_height.min(NATIVE_MAX));
             self.host.frame = (w, h);
             self.host.video = vec![0; (w * h * 4) as usize];
@@ -1506,6 +1608,19 @@ impl RetroCore for LibretroCore {
         self.host.port2 = input.0;
     }
 
+    fn set_analog(&mut self, lx: i16, ly: i16, rx: i16, ry: i16) {
+        self.host.analog = [[lx, ly], [rx, ry]];
+    }
+
+    fn hw_texture(&self) -> Option<(u32, (u32, u32), bool)> {
+        if self.host.hw.enabled && self.host.hw.frame_valid && self.host.hw.tex != 0 {
+            let size = self.host.hw.alloc_size;
+            Some((self.host.hw.tex, size, self.host.hw.bottom_left_origin))
+        } else {
+            None
+        }
+    }
+
     fn shut_down(&self) -> bool { self.host.shut_down }
 
     fn link_step_fault(&self) -> bool {
@@ -1517,9 +1632,15 @@ impl RetroCore for LibretroCore {
             return;
         }
         self.host.inputs = [p1.0, p2.0];
+        if self.host.hw.enabled {
+            self.host.hw.bind_fbo();
+        }
         {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.run)() };
+        }
+        if self.host.hw.enabled {
+            crate::hw_render::HwRender::restore_gl_state();
         }
         if self.host.pd.pointer_lift && self.host.pd.pointer_read {
             self.host.pointer.2 = false;
@@ -1873,6 +1994,9 @@ mod tests {
             audio: Vec::new(),
             inputs: [0; 2],
             port2: 0,
+            analog: [[0; 2]; 2],
+            hw: crate::hw_render::HwRender::default(),
+            username: CString::new("ko.slot").unwrap(),
             pointer: (0, 0, false),
             shut_down: false,
             memory: Vec::new(),

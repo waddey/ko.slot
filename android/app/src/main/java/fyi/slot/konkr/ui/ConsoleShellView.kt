@@ -74,6 +74,16 @@ internal class ConsoleShellView(
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
     private val onShowCredits: () -> Unit = {},
+    private val onExportBackup: () -> Unit = {},
+    private val onImportBackup: () -> Unit = {},
+    private val onFetchCovers: () -> Unit = {},
+    private val onResetPlaytime: () -> Unit = {},
+    private val onManageCollections: (uri: String, title: String, onDone: () -> Unit) -> Unit = { _, _, done -> done() },
+    private val onCreateCollection: (onDone: () -> Unit) -> Unit = { done -> done() },
+    private val onEmulationPrefsChanged: () -> Unit = {},
+    private val onSleepTimerChanged: () -> Unit = {},
+    private val activeSleepLabel: () -> String = { "" },
+    private val onShowHardwareReport: () -> Unit = {},
 ) : FrameLayout(context) {
 
     data class DisplayItem(
@@ -92,6 +102,9 @@ internal class ConsoleShellView(
     private var androidApps: List<DisplayItem> = emptyList()
     private var favorites: LinkedHashSet<String> = ConsoleStore.loadFavorites(context.filesDir)
     private var recents: List<String> = ConsoleStore.loadRecents(context.filesDir)
+    private var collections: LinkedHashMap<String, LinkedHashSet<String>> = CollectionsStore.loadAll(context.filesDir)
+    private var playtime: Map<String, PlaytimeStore.Entry> = PlaytimeStore.loadAll(context.filesDir)
+    private val lastPosBySection = HashMap<String, Int>()
     private val hiddenSystems: MutableSet<String> = LinkedHashSet()
 
     private var sections: List<String> = emptyList()
@@ -129,6 +142,14 @@ internal class ConsoleShellView(
     private val emptyTitle = TextView(context)
     private val emptySubtitle = TextView(context)
     private val emptyBtn = TextView(context)
+    private val letterHud = LinearLayout(context)
+    private val letterHudChar = TextView(context)
+    private val letterHudMeta = TextView(context)
+    private val letterHudHide = Runnable {
+        letterHud.animate().alpha(0f).setDuration(180L).withEndAction {
+            letterHud.visibility = View.GONE
+        }.start()
+    }
     private val adapter = GridAdapter()
 
     // Active modal overlay (ActionSheet / Settings / KeyMapper)
@@ -140,7 +161,8 @@ internal class ConsoleShellView(
     private var updateProgressPct: Int = -1
     private var systemReceiverRegistered = false
 
-    private val clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private var clockFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private var lastClock24h = true
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             runCatching {
@@ -151,6 +173,8 @@ internal class ConsoleShellView(
     }
 
     private fun computeCols(): Int {
+        val override = ConsoleStore.gridColsOverride(context)
+        if (override in 2..6) return override
         val widthDp = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density
         val eff = widthDp / ConsoleTheme.uiScale
         return when {
@@ -382,13 +406,40 @@ internal class ConsoleShellView(
         rebuildLegend()
         root.addView(legend, LinearLayout.LayoutParams(-1, sdp(context, 30)))
 
+        // Quick Letter-Jump HUD Pill (shown briefly on R2 jump)
+        letterHud.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            alpha = 0f
+            isClickable = false
+            isFocusable = false
+            background = ConsoleTheme.flatBox(context, ConsoleTheme.bgOverlay, 20f, ConsoleTheme.accent, 1.5f)
+            setPadding(dp(context, 28), dp(context, 18), dp(context, 28), dp(context, 16))
+        }
+        letterHudChar.apply {
+            text = "A"
+            styleTitle(50f, ConsoleTheme.accent)
+            gravity = Gravity.CENTER
+        }
+        letterHudMeta.apply {
+            text = "1 / 1"
+            styleLabel(11f, ConsoleTheme.inkSecondary, tabular = true)
+            gravity = Gravity.CENTER
+        }
+        letterHud.addView(letterHudChar)
+        letterHud.addView(letterHudMeta)
+        addView(letterHud, LayoutParams(dp(context, 118), dp(context, 118), Gravity.CENTER))
+
         rebuildSections()
         applyFilter()
         updateClockAndWifi()
     }
 
     fun rebuildLegend() {
+        legend.visibility = if (ConsoleStore.showLegendBar(context)) View.VISIBLE else View.GONE
         legend.removeAllViews()
+        if (legend.visibility != View.VISIBLE) return
         val iconPx = sdp(context, 17)
         fun addHint(role: ButtonRole, label: String) {
             val iv = ImageView(context).apply {
@@ -462,6 +513,9 @@ internal class ConsoleShellView(
         emptySubtitle.setTextColor(ConsoleTheme.inkSecondary)
         emptyBtn.setTextColor(ConsoleTheme.bg)
         emptyBtn.background = ConsoleTheme.pillBg(context, ConsoleTheme.focusRing)
+        letterHud.background = ConsoleTheme.flatBox(context, ConsoleTheme.bgOverlay, 20f, ConsoleTheme.accent, 1.5f)
+        letterHudChar.setTextColor(ConsoleTheme.accent)
+        letterHudMeta.setTextColor(ConsoleTheme.inkSecondary)
         battIcon.refreshTheme()
         battText.setTextColor(
             when {
@@ -487,6 +541,7 @@ internal class ConsoleShellView(
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(letterHudHide)
         pauseSystemMonitors()
         super.onDetachedFromWindow()
     }
@@ -609,6 +664,8 @@ internal class ConsoleShellView(
     fun refreshState() {
         favorites = ConsoleStore.loadFavorites(context.filesDir)
         recents = ConsoleStore.loadRecents(context.filesDir)
+        collections = CollectionsStore.loadAll(context.filesDir)
+        playtime = PlaytimeStore.loadAll(context.filesDir)
         rebuildSections()
         applyFilter()
     }
@@ -677,6 +734,9 @@ internal class ConsoleShellView(
         val list = ArrayList<String>()
         if (recents.isNotEmpty()) list.add(ConsoleTheme.SECTION_RECENTS)
         if (favorites.isNotEmpty()) list.add(ConsoleTheme.SECTION_FAVORITES)
+        for (colName in collections.keys) {
+            list.add(ConsoleTheme.SECTION_COLLECTION_PREFIX + colName)
+        }
         list.add(ConsoleTheme.SECTION_ALL)
         for (p in Systems.PLATFORMS) {
             if (p in present && p.lowercase(Locale.ROOT) !in hiddenSystems) list.add(p)
@@ -702,11 +762,8 @@ internal class ConsoleShellView(
                 )
                 setPadding(dp(context, 12), dp(context, 6), dp(context, 13), dp(context, 6))
                 setOnClickListener {
-                    activeSection = idx
-                    selectedPos = 0
+                    switchSection(idx)
                     haptic()
-                    rebuildStrip()
-                    applyFilter()
                 }
             }
             val contentColor = if (selected) ConsoleTheme.bg else ConsoleTheme.inkSecondary
@@ -728,9 +785,9 @@ internal class ConsoleShellView(
     private fun applyFilter() {
         val sec = sections.getOrNull(activeSection) ?: ConsoleTheme.SECTION_ALL
         sectionTitle.text = if (sec == ConsoleTheme.SECTION_ALL) "ko.slot" else ConsoleTheme.platformDisplayName(sec)
-        val base: List<DisplayItem> = when (sec) {
-            ConsoleTheme.SECTION_APPS -> androidApps
-            ConsoleTheme.SECTION_RECENTS -> {
+        val base: List<DisplayItem> = when {
+            sec == ConsoleTheme.SECTION_APPS -> androidApps
+            sec == ConsoleTheme.SECTION_RECENTS -> {
                 val out = ArrayList<DisplayItem>()
                 for (r in recents) {
                     val found = romsByUri[r] ?: romsByGameKey[r]
@@ -743,16 +800,37 @@ internal class ConsoleShellView(
                 }
                 out
             }
-            ConsoleTheme.SECTION_FAVORITES -> allRoms
+            sec == ConsoleTheme.SECTION_FAVORITES -> allRoms
                 .filter { it.platform.lowercase(Locale.ROOT) !in hiddenSystems && ConsoleStore.isFavorite(favorites, it.uri) }
                 .map { toItem(it) }
-            ConsoleTheme.SECTION_ALL -> allRoms
+            sec.startsWith(ConsoleTheme.SECTION_COLLECTION_PREFIX) -> {
+                val colName = sec.removePrefix(ConsoleTheme.SECTION_COLLECTION_PREFIX)
+                val items = collections[colName].orEmpty()
+                allRoms.filter {
+                    it.platform.lowercase(Locale.ROOT) !in hiddenSystems && CollectionsStore.contains(items, it.uri)
+                }.map { toItem(it) }
+            }
+            sec == ConsoleTheme.SECTION_ALL -> allRoms
                 .filter { it.platform.lowercase(Locale.ROOT) !in hiddenSystems }
                 .map { toItem(it) }
             else -> allRoms.filter { it.platform == sec }.map { toItem(it) }
         }
+        val sortedBase = if (sec == ConsoleTheme.SECTION_RECENTS || sec == ConsoleTheme.SECTION_APPS) base else {
+            when (ConsoleStore.sortOrder(context)) {
+                SortOrder.TITLE_ASC -> base.sortedBy { it.title.lowercase(Locale.ROOT) }
+                SortOrder.TITLE_DESC -> base.sortedByDescending { it.title.lowercase(Locale.ROOT) }
+                SortOrder.RECENTLY_PLAYED -> base.sortedWith(
+                    compareByDescending<DisplayItem> { PlaytimeStore.get(playtime, it.id)?.lastPlayedMs ?: 0L }
+                        .thenBy { it.title.lowercase(Locale.ROOT) }
+                )
+                SortOrder.MOST_PLAYED -> base.sortedWith(
+                    compareByDescending<DisplayItem> { PlaytimeStore.get(playtime, it.id)?.seconds ?: 0L }
+                        .thenBy { it.title.lowercase(Locale.ROOT) }
+                )
+            }
+        }
         val q = searchQuery.lowercase(Locale.ROOT)
-        shownItems = if (q.isEmpty()) base else base.filter { it.title.lowercase(Locale.ROOT).contains(q) }
+        shownItems = if (q.isEmpty()) sortedBase else sortedBase.filter { it.title.lowercase(Locale.ROOT).contains(q) }
         countPill.text = shownItems.size.toString()
         selectedPos = selectedPos.coerceIn(0, (shownItems.size - 1).coerceAtLeast(0))
 
@@ -807,6 +885,11 @@ internal class ConsoleShellView(
     }
 
     private fun updateClockAndWifi() {
+        val want24h = ConsoleStore.isClock24h(context)
+        if (want24h != lastClock24h) {
+            lastClock24h = want24h
+            clockFmt = SimpleDateFormat(if (want24h) "HH:mm" else "h:mm a", Locale.getDefault())
+        }
         clockText.text = clockFmt.format(Date())
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val wifiConnected = cm?.activeNetwork?.let { net ->
@@ -862,6 +945,20 @@ internal class ConsoleShellView(
         requestFocus()
     }
 
+    private fun switchSection(targetIndex: Int) {
+        if (sections.isEmpty()) return
+        val clamped = ((targetIndex % sections.size) + sections.size) % sections.size
+        sections.getOrNull(activeSection)?.let { curKey ->
+            lastPosBySection[curKey] = selectedPos
+        }
+        activeSection = clamped
+        selectedPos = if (ConsoleStore.rememberPlatformFocus(context)) {
+            sections.getOrNull(activeSection)?.let { lastPosBySection[it] } ?: 0
+        } else 0
+        rebuildStrip()
+        applyFilter()
+    }
+
     private fun jumpNextLetter() {
         if (shownItems.isEmpty()) return
         val cur = shownItems.getOrNull(selectedPos)?.title?.firstOrNull()?.uppercaseChar() ?: 'A'
@@ -870,6 +967,14 @@ internal class ConsoleShellView(
         haptic()
         adapter.notifyDataSetChanged()
         ensureSelectedVisible()
+        val ch = shownItems.getOrNull(selectedPos)?.title?.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+        letterHudChar.text = ch
+        letterHudMeta.text = "${selectedPos + 1} / ${shownItems.size}"
+        removeCallbacks(letterHudHide)
+        letterHud.animate().cancel()
+        letterHud.visibility = View.VISIBLE
+        letterHud.alpha = 1f
+        postDelayed(letterHudHide, 850L)
     }
 
     private fun launchSelected(fresh: Boolean) {
@@ -904,6 +1009,14 @@ internal class ConsoleShellView(
         hideKeyboard()
         val item = shownItems.getOrNull(selectedPos) ?: return
         if (actionSheet != null) return
+        val ptEntry = if (item.isApp) null else PlaytimeStore.get(playtime, item.id)
+        val ptMode = ConsoleStore.playtimeBadgeMode(context)
+        val ptText = if (ptEntry != null && ptMode != PlaytimeBadgeMode.OFF) {
+            val dur = PlaytimeStore.formatDuration(ptEntry.seconds)
+            val ago = PlaytimeStore.formatLastPlayed(ptEntry.lastPlayedMs)
+            listOf(dur, ago).filter { it.isNotEmpty() }.joinToString(" · ")
+        } else ""
+        val colCount = if (item.isApp) 0 else CollectionsStore.collectionsForGame(collections, item.id).size
         val sheet = GameActionSheet(
             context = context,
             title = item.title,
@@ -912,6 +1025,8 @@ internal class ConsoleShellView(
             currentCore = ConsoleStore.selectedCoreFor(context.filesDir, item.id)
                 ?: Systems.row(item.platform)?.cores?.firstOrNull(),
             kidSafe = ConsoleStore.isKidSafeMode(context),
+            playtimeSubtitle = ptText,
+            collectionCount = colCount,
             onPlay = { fresh -> launchSelected(fresh) },
             onToggleFavorite = {
                 val added = ConsoleStore.toggleFavorite(context.filesDir, item.id)
@@ -919,6 +1034,15 @@ internal class ConsoleShellView(
                 rebuildSections()
                 applyFilter()
                 added
+            },
+            onManageCollections = if (item.isApp) null else {
+                {
+                    onManageCollections(item.id, item.title) {
+                        collections = CollectionsStore.loadAll(context.filesDir)
+                        rebuildSections()
+                        applyFilter()
+                    }
+                }
             },
             onSelectCore = if (item.isApp) null else { core -> onSelectCore(item.id, core) },
             onHide = if (item.isApp) null else {
@@ -967,19 +1091,43 @@ internal class ConsoleShellView(
                 onThemeChangedExternal()
             },
             onUiPrefsChanged = {
+                cols = computeCols()
+                grid.numColumns = cols
                 rebuildLegend()
                 applyStatusBarPrefs()
                 updateClockAndWifi()
+                applyFilter()
+                onEmulationPrefsChanged()
             },
             onClearArtCache = { clearArtCache() },
             onCheckUpdates = onCheckUpdates,
             onInstallUpdate = onInstallUpdate,
             onOpenRa = onOpenRa,
             onShowCredits = onShowCredits,
+            onExportBackup = onExportBackup,
+            onImportBackup = onImportBackup,
+            onFetchCovers = onFetchCovers,
+            onResetPlaytime = {
+                onResetPlaytime()
+                playtime = emptyMap()
+                applyFilter()
+            },
+            onCreateCollection = {
+                onCreateCollection {
+                    collections = CollectionsStore.loadAll(context.filesDir)
+                    rebuildSections()
+                    applyFilter()
+                }
+            },
+            onEmulationPrefsChanged = onEmulationPrefsChanged,
+            onSleepTimerChanged = onSleepTimerChanged,
+            activeSleepLabel = activeSleepLabel,
+            onShowHardwareReport = onShowHardwareReport,
             onClose = {
                 settingsOverlay?.let { removeView(it) }
                 settingsOverlay = null
                 rebuildLegend()
+                adapter.notifyDataSetChanged()
             },
         )
         overlay.setUpdateStatus(updateStatusCode, updateStatusText)
@@ -1030,11 +1178,8 @@ internal class ConsoleShellView(
                 hideKeyboard()
                 if (sections.isNotEmpty()) {
                     val delta = if (keyCode == KeyEvent.KEYCODE_BUTTON_R1) 1 else -1
-                    activeSection = (activeSection + delta + sections.size) % sections.size
-                    selectedPos = 0
+                    switchSection(activeSection + delta)
                     haptic()
-                    rebuildStrip()
-                    applyFilter()
                 }
                 return true
             }
@@ -1085,19 +1230,13 @@ internal class ConsoleShellView(
             ConsoleAction.FAVORITE -> toggleSelectedFavorite()
             ConsoleAction.PREV_PLATFORM -> if (sections.isNotEmpty()) {
                 hideKeyboard()
-                activeSection = (activeSection - 1 + sections.size) % sections.size
-                selectedPos = 0
+                switchSection(activeSection - 1)
                 haptic()
-                rebuildStrip()
-                applyFilter()
             }
             ConsoleAction.NEXT_PLATFORM -> if (sections.isNotEmpty()) {
                 hideKeyboard()
-                activeSection = (activeSection + 1) % sections.size
-                selectedPos = 0
+                switchSection(activeSection + 1)
                 haptic()
-                rebuildStrip()
-                applyFilter()
             }
             ConsoleAction.SEARCH -> toggleSearch()
             ConsoleAction.LETTER_JUMP -> jumpNextLetter()
@@ -1182,6 +1321,16 @@ internal class ConsoleShellView(
                     topMargin = dp(context, 6)
                     rightMargin = dp(context, 6)
                 })
+                val ptBadge = TextView(context).apply {
+                    visibility = View.GONE
+                    styleLabel(9.5f, Color.WHITE, tabular = true)
+                    background = ConsoleTheme.pillBg(context, 0xB80E1014.toInt())
+                    setPadding(dp(context, 6), dp(context, 2), dp(context, 6), dp(context, 2))
+                }
+                thumbFrame.addView(ptBadge, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                    bottomMargin = dp(context, 6)
+                    leftMargin = dp(context, 6)
+                })
                 card.addView(thumbFrame, LinearLayout.LayoutParams(-1, sdp(context, 126)))
 
                 val title = TextView(context).apply {
@@ -1201,7 +1350,7 @@ internal class ConsoleShellView(
                 }
                 card.addView(tag)
 
-                holder = CardHolder(thumbFrame, art, favStar, title, tag)
+                holder = CardHolder(thumbFrame, art, favStar, ptBadge, title, tag)
                 card.tag = holder
             } else {
                 card = convertView as LinearLayout
@@ -1211,13 +1360,15 @@ internal class ConsoleShellView(
             val item = shownItems.getOrNull(position) ?: return card
             val focused = position == selectedPos && !hasModalOpen()
             val curTheme = ConsoleTheme.currentTheme
+            val curAccent = ConsoleTheme.currentAccentPreset
             val curScale = ConsoleTheme.uiScale
-            if (holder.lastTheme != curTheme || holder.lastScale != curScale) {
+            if (holder.lastTheme != curTheme || holder.lastAccent != curAccent || holder.lastScale != curScale) {
                 holder.art.refreshTheme()
                 (holder.thumbFrame.layoutParams as? LinearLayout.LayoutParams)?.height = sdp(context, 126)
                 holder.title.styleBody(12.5f, ConsoleTheme.ink, bold = true)
                 holder.tag.styleLabel(10f, ConsoleTheme.inkMuted)
                 holder.lastTheme = curTheme
+                holder.lastAccent = curAccent
                 holder.lastScale = curScale
                 holder.lastFocused = null
             }
@@ -1230,12 +1381,23 @@ internal class ConsoleShellView(
             if (card.scaleX != targetScale) {
                 card.animate().scaleX(targetScale).scaleY(targetScale).setDuration(90L).start()
             }
+            val showTitles = ConsoleStore.showCardTitles(context)
+            holder.title.visibility = if (showTitles) View.VISIBLE else View.GONE
+            holder.tag.visibility = if (showTitles) View.VISIBLE else View.GONE
             holder.title.text = item.title
             holder.title.setTextColor(if (focused) ConsoleTheme.ink else ConsoleTheme.cardTitleUnfocused)
             val accent = ConsoleTheme.platformAccent(item.platform)
             holder.tag.text = ConsoleTheme.platformShortName(item.platform)
             holder.tag.setTextColor(if (focused) accent else ConsoleTheme.inkMuted)
             holder.favStar.visibility = if (!item.isApp && ConsoleStore.isFavorite(favorites, item.id)) View.VISIBLE else View.GONE
+            val showPtCard = !item.isApp && ConsoleStore.playtimeBadgeMode(context) == PlaytimeBadgeMode.CARDS_AND_SHEET
+            val durText = if (showPtCard) PlaytimeStore.get(playtime, item.id)?.let { PlaytimeStore.formatDuration(it.seconds) }.orEmpty() else ""
+            if (durText.isNotEmpty()) {
+                holder.ptBadge.text = durText
+                holder.ptBadge.visibility = View.VISIBLE
+            } else {
+                holder.ptBadge.visibility = View.GONE
+            }
             artCache.bind(holder.art, item.id, item.platform, accent)
             return card
         }
@@ -1245,10 +1407,12 @@ internal class ConsoleShellView(
         val thumbFrame: FrameLayout,
         val art: CoverStageView,
         val favStar: ImageView,
+        val ptBadge: TextView,
         val title: TextView,
         val tag: TextView,
         var lastFocused: Boolean? = null,
         var lastTheme: ThemeMode? = null,
+        var lastAccent: AccentPreset? = null,
         var lastScale: Float = -1f,
     )
 }

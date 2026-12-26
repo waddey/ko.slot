@@ -834,7 +834,8 @@ impl Engine {
             .unwrap_or_else(|| EmulationProfile::from_settings(&self.settings));
         // Legacy per-cart profiles inherit global Show Stats. Newly
         // customized profiles can override it explicitly per cartridge.
-        profile.show_fps = profile.show_fps_override.unwrap_or(self.settings.show_fps);
+        profile.show_fps = profile.show_fps_override
+            .unwrap_or(self.settings.show_fps || USER_SHOW_FPS.load(Ordering::Acquire));
         // Only gpSP needs the private mixer snapshot ABI. If an unexpected
         // unpatched core is loaded, do not run speculative frames with audio
         // corruption; preserve the user's requested profile on disk.
@@ -1017,7 +1018,8 @@ impl Engine {
             let core = self.selected_emulation_core();
             let mut profile = self.game_emulation
                 .unwrap_or_else(|| EmulationProfile::from_settings(&self.settings));
-            profile.show_fps = profile.show_fps_override.unwrap_or(self.settings.show_fps);
+            profile.show_fps = profile.show_fps_override
+            .unwrap_or(self.settings.show_fps || USER_SHOW_FPS.load(Ordering::Acquire));
             if !profile.change(key, right) { return; }
             if !save_profile_later(profile, &uri, core) { return; }
             self.game_emulation = Some(profile);
@@ -1051,7 +1053,8 @@ impl Engine {
         // saved Run-Ahead preference when we change Show Stats / pacing.
         let mut profile = self.game_emulation
             .unwrap_or_else(|| EmulationProfile::from_settings(&self.settings));
-        profile.show_fps = profile.show_fps_override.unwrap_or(self.settings.show_fps);
+        profile.show_fps = profile.show_fps_override
+            .unwrap_or(self.settings.show_fps || USER_SHOW_FPS.load(Ordering::Acquire));
         if !profile.change(key, right) { return; }
         if !save_profile_later(profile, &uri, core) { return; }
         self.game_emulation = Some(profile);

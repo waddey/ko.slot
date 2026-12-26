@@ -4,7 +4,8 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.6-modern (APK)](https://img.shields.io/badge/Download-v4.3.6--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk)
+[![Download v4.4.0-beta1 (Beta + PSP)](https://img.shields.io/badge/Beta-v4.4.0--beta1%20(Built--in%20PSP)-A78BFA?style=for-the-badge&logo=playstationportable&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/ko-slot-4.4.0-beta1-arm64.apk)
+[![Download v4.3.6-modern (Stable)](https://img.shields.io/badge/Stable-v4.3.6--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
 ---
@@ -20,6 +21,46 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 | Light Mode | AMOLED Black | 2-Pane Settings |
 | :---: | :---: | :---: |
 | <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
+
+---
+
+### What's New in `v4.4.0-beta1` (Beta + Built-in PSP)
+
+- **Built-in PSP (Beta — Zero BIOS Setup)**
+  - Bundled **`libppsspp_libretro.so`** (`arm64-v8a`) and lean **`ppsspp_assets.zip`** (fonts, `flash0`, `compat.ini`, shaders, and English strings) directly inside the APK. On first PSP launch, `ko.slot` auto-extracts assets into internal storage — **no BIOS download, no RetroArch setup, no extra files**.
+  - Supports **`.iso`, `.cso`, `.chd`, and `.pbp`** placed in your `psp/` folder (just like every other console!).
+  - Uses direct-path loading for large PSP disc images (zero unnecessary GB copies into cache) with automatic cache eviction fallback.
+  - Native **OpenGL ES 3.0 hardware rendering** (with **automatic GLES 2.0 & depth-only FBO fallbacks** for older GPUs) and **true analog stick input** (`DEVICE_ANALOG` with configurable deadzone).
+  - *Note:* RetroAchievements, Rewind, and Run-Ahead are automatically disabled for PSP in this beta to keep memory footprint tight on 2–3 GB handhelds.
+
+- **Broad Processor & GPU Support + Hardware Capability Alerts**
+  - Works across **Qualcomm Snapdragon (Adreno)**, **MediaTek Dimensity / Helio (Mali / Immortalis)**, **Samsung Exynos (Xclipse)**, **Unisoc / PowerVR**, **Rockchip**, and **NVIDIA Tegra** — plus automatic **OpenGL ES 3.0 → 2.0** context & framebuffer completeness fallbacks.
+  - Live **Hardware Capability Probe** (`Settings → System → Hardware & Compatibility`) reports your SoC/Board, CPU cores, ABI, RAM, GPU vendor/renderer, OpenGL ES version, PSP tier, haptics motor, Wi-Fi, and Bluetooth status.
+  - Smart **in-app Hardware Alerts** warn you clearly before launching PSP on limited/unsupported hardware (missing `arm64-v8a`, GLES < 2.0, GLES 2.0 compatibility mode, low RAM, or software renderer), when selecting a PSP resolution higher than recommended for your GPU, or when toggling Haptics / Wi-Fi / Bluetooth on devices lacking that hardware.
+
+- **All 8 New Quality-of-Life Features**
+  1. **Custom Collections:** Create custom playlists (`Kids Picks`, `Multiplayer`, `RPGs`, `Quick Play`, or any custom name) that appear right beside `Recents` & `Favorites` on the home strip. Add/remove games straight from the **Options (`X`)** sheet.
+  2. **Playtime & Last-Played Badges:** Tracks local playtime & session dates (`konkr-playtime.json`) with zero idle overhead. Show durations on the **Options Sheet**, **Cards + Sheet**, or **Hidden** — and sort shelves by **Recently Played** or **Most Played**.
+  3. **Sleep Timer / Bedtime Lock:** Optional `15 / 30 / 45 / 60 / 90` minute timer (`Settings → System`) with `5m` and `1m` warnings, clean save & exit at `0`, active countdown inside the Pause Menu, and optional **Bedtime Lock** screen requiring parent unlock.
+  4. **One-Press ZIP Backup & Restore:** Export and restore all `Saves/`, `Config/`, `Favorites`, `Recents`, `Collections`, `Playtime`, and `ko.slot` settings as a single `.zip` using Android's file picker (`Settings → Advanced`), protected by strict zip-slip validation.
+  5. **Region Priority & Exact SHA-1 Duplicate Removal:** Choose your preferred keep order (`USA First`, `Europe First`, `Japan First`, `World First`) and switch between **Smart Title Match** and **Title + Exact SHA-1** (catches byte-identical renamed duplicates while still protecting every favorite, recent, and save).
+  6. **Quick Letter-Jump HUD Pill:** Pressing `R2` flashes a crisp centered letter badge (`M · 14 / 86`) so jumping through large libraries feels instant and tactile.
+  7. **On-Device Missing Cover Fetch:** Trigger automatic missing box-art lookup anytime from `Settings → Library → Fetch Missing Cover Art`.
+  8. **Per-Platform Grid Focus Memory:** Remembers your last selected game position separately for every tab when switching with `L1` / `R1` (toggleable in `Settings → Library`).
+
+---
+
+## Feature Guide & 7-Tab Settings Reference
+
+| Settings Tab | Controls Available |
+| --- | --- |
+| **Library** | Choose ROM / BIOS / Save / State folders, Refresh Library, **Fetch Missing Cover Art**, **New Custom Collection**, **Default Sort Order** (`A→Z`, `Z→A`, `Recently Played`, `Most Played`), **Remember Focus per Platform** |
+| **Platforms** | Checklist to show or hide any system (including **PSP (Beta)**) on the home strip |
+| **Emulation** | **Auto Save & Resume State**, **Show FPS / Perf Counter**, **Fast-Forward Speed** (`2×`/`3×`/`4×`/`6×`/`MAX`), **PSP Internal Resolution** (`1×`/`2×`/`3×` with GPU warnings), **PSP Auto Frameskip**, **PSP Manual Frameskip** (`OFF`/`1`/`2`), **PSP Confirm Button** (`✕ Cross` / `○ Circle`) |
+| **Controls & Keys** | **Controller Profile** (`Auto`, `Xbox`, `Nintendo`, `PlayStation`, `Generic`), **Swap Menu Confirm / Back**, **Extra / Quick Key Action & Assign**, **In-Game Layout Preset**, **Live Key Detector & Mapper**, **Analog Stick Deadzone** (`15%–45%`), **Left Stick as D-Pad in 2D Cores**, **Navigation Haptics** (auto-checks vibrator hardware), Connected Controllers readout |
+| **Display & UI** | **Theme** (`Dark`, `AMOLED Black`, `Light`), **Accent Color** (`Sky Cyan`, `Emerald`, `Violet`, `Amber`, `Rose`, `Monochrome`), **Display & Icon Size** (`85%–130%`), **Grid Columns** (`Auto` or `2–6`), **Show Game Titles on Cards**, **Playtime Badges** (`Options Sheet`, `Cards + Sheet`, `Hidden`), **Clock Format** (`24h`/`12h`), **Show Bottom Button Hints**, **Battery Indicator** (`Icon + %`, `Icon`, `%`, `Hidden`), **Show Wi-Fi / Bluetooth Icon** (auto-checks hardware) |
+| **Advanced** | **Duplicate Scan Mode** (`Smart Title` / `Title + Exact SHA-1`), **Duplicate Region Priority**, **Remove Duplicate ROMs**, **Export Backup (.zip)**, **Restore Backup (.zip)**, **Reset Playtime Stats**, **Restore Hidden Games**, **Clear Thumbnail Cache**, **Automatic Low-RAM Tier** |
+| **System** | **Check for Updates** (live `%` progress bar), **Kid-Safe Mode** (1.5s hold `START`), **Sleep Timer (Bedtime)**, **Bedtime Lock After Timer**, **RetroAchievements**, **Hardware & Compatibility Report**, Version, Credits & Open Source |
 
 ---
 
@@ -126,7 +167,9 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.3.5-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.5-modern)** *(Recommended)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/SHA256SUMS.txt) | **Fixes selected cover load on platform switch**, **Android-standard circular app icon**, **Remove Duplicate ROMs** in new **Settings → Advanced** tab, and **full scrollable Credits & Libraries page**. |
+| **[`v4.4.0-beta1`](https://github.com/waddey/ko.slot/releases/tag/v4.4.0-beta1)** *(Beta + PSP)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/ko-slot-4.4.0-beta1-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/libslot_android.so) · [`libppsspp_libretro.so`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/libppsspp_libretro.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/SHA256SUMS.txt) | **Zero-setup built-in PSP (PPSSPP GLES3/2 HLE)**, **CPU/GPU compatibility probe & hardware alerts**, **all 8 new features** (Collections, Playtime, Sleep Timer/Lock, ZIP Backup, SHA-1 + Region Dupes, Letter HUD, Cover Fetch, Focus Memory), and **expanded 7-tab Settings**. |
+| **[`v4.3.6-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.6-modern)** *(Stable)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/SHA256SUMS.txt) | **Safer Duplicate ROM removal** (protects saves, favorites, recents & multi-disc/hacks), **guarded Restart/Exit edge cases**, and **flat-theme CI fix**. |
+| [`v4.3.5-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.5-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/SHA256SUMS.txt) | **Fixes selected cover load on platform switch**, **Android-standard circular app icon**, **Remove Duplicate ROMs** in new **Settings → Advanced** tab, and **full scrollable Credits & Libraries page**. |
 | [`v4.3.4-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.4-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/ko-slot-4.3.4-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/SHA256SUMS.txt) | **Full-Cover Ambient Stage cards** (100% uncropped covers over color-matched 2-tone gradients), **proportional filled battery icon** (with charging bolt), and **status bar visibility settings** (Battery mode, Wi-Fi & Bluetooth toggles). |
 | [`v4.3.3-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.3-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/ko-slot-4.3.3-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/SHA256SUMS.txt) | **Removes the remaining Classic cartridge power-on flash** on SNES and all cores — instant flat-black-to-game transition. |
 | [`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
@@ -177,7 +220,7 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 - **[Baggio94/slot-for-android](https://github.com/Baggio94/slot-for-android)** — Android port of slot., libretro core host, RetroAchievements integration, save sync, and tooling.
 - **[Brandon Kowalski](https://github.com/BrandonKowalski/slot)** — original **slot.** playshell.
 - **[Markus (MarkusMaribu)](https://github.com/MarkusMaribu)** — original artwork.
-- **[Libretro Team & Core Authors](https://www.libretro.com/)** — emulation cores powering `ko.slot`: mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, FinalBurn Neo, Geolith, PokeMini, and Fake-08.
+- **[Libretro Team & Core Authors](https://www.libretro.com/)** — emulation cores powering `ko.slot`: mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, FinalBurn Neo, Geolith, PokeMini, Fake-08, and **PPSSPP** (Henrik Rydgård & Libretro PPSSPP).
 - **[RetroAchievements](https://retroachievements.org/) & [rcheevos](https://github.com/RetroAchievements/rcheevos)** — achievement tracking and offline badge caching.
 - **Kotlin & Android Open Source Project (AOSP)** — platform UI, input framework, and vector rendering.
 - **`ko.slot` Fork (`waddey`)** — pure-Kotlin Minimal Flat Dark frontend, UI/icon scaling, controller profile system, SVG button glyphs, universal hardware key detector/remapper, Ayaneo Space support, and low-RAM tuning.

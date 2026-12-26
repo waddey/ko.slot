@@ -151,6 +151,10 @@ impl Compositor {
         self.game.upload_sized(xrgb8888, size);
     }
 
+    pub fn set_hw_game(&mut self, hw: Option<(gl::types::GLuint, (u32, u32), bool)>) {
+        self.game.set_hw_game(hw);
+    }
+
     pub fn set_game_fit(&mut self, fit: crate::Fit) {
         self.game.set_fit(fit);
     }

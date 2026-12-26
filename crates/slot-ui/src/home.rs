@@ -68,6 +68,7 @@ impl HomeMould {
             Platform::Pico8 => Some(HomeMould::Pico8),
             Platform::NeoGeo => Some(HomeMould::NeoGeo),
             Platform::Pce => Some(HomeMould::Pce),
+            Platform::Psp => Some(HomeMould::Android),
             Platform::Android => Some(HomeMould::Android),
             Platform::Gba | Platform::Gb | Platform::Gbc => None,
         }
@@ -256,6 +257,7 @@ pub fn home_shell(platform: Platform, stem: &str, region: &str, maker: &str) -> 
         Platform::Pico8 => HomeSystem::Pico8,
         Platform::NeoGeo => HomeSystem::NeoGeo,
         Platform::Pce => HomeSystem::Pce,
+        Platform::Psp => HomeSystem::Android,
         Platform::Android => HomeSystem::Android,
         Platform::Gba | Platform::Gb | Platform::Gbc => return None,
     };

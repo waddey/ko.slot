@@ -441,6 +441,8 @@ pub fn home_aspect(platform: Platform, core: f32, frame: (u32, u32), square: boo
         Platform::Nes | Platform::Snes | Platform::Pce => square_shape(platform, frame),
         // The Game Gear's LCD: its 160x144 pixels are square.
         Platform::Gg => 10.0 / 9.0,
+        // PlayStation Portable: 480x272 widescreen (~16:9).
+        Platform::Psp => 16.0 / 9.0,
         // NeoPop and RACE report 160x152's square pixels, Beetle Cygne
         // 14:9 (9:14 for a game played upright): kept as they come.
         _ => core,
@@ -747,7 +749,7 @@ pub fn watomsk_fit(bezel: Bezel, platform: Platform, mode: VideoMode, panel: (u3
         // PICO-8's own overlays, above.
         Platform::Pico8 => None,
         // An Android game draws itself.
-        Platform::Android => None,
+        Platform::Psp | Platform::Android => None,
     }
 }
 
@@ -808,7 +810,7 @@ pub fn builtin_bezel_offered(platform: Platform, panel: (u32, u32)) -> bool {
         // PICO-8 always plays in Integer: bars of 8% beside that picture.
         Platform::Pico8 => own_place(1.0, platform.picture(), VideoMode::Actual, panel,
             crop_limit(platform)).is_some(),
-        Platform::Android => false,
+        Platform::Psp | Platform::Android => false,
     }
 }
 

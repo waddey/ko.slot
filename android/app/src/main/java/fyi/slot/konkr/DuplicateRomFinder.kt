@@ -9,6 +9,18 @@ import java.util.Locale
  * and hack/translation variants, and prefers clean verified releases.
  */
 internal object DuplicateRomFinder {
+    enum class RegionPriority(val label: String) {
+        USA_FIRST("USA First"),
+        EUROPE_FIRST("Europe First"),
+        JAPAN_FIRST("Japan First"),
+        WORLD_FIRST("World First"),
+    }
+
+    enum class DuplicateScanMode(val label: String) {
+        SMART_TITLE("Smart Title Match"),
+        TITLE_AND_SHA1("Title + Exact SHA-1"),
+    }
+
     data class DuplicateGroup(
         val platform: String,
         val normalizedTitle: String,
@@ -88,15 +100,46 @@ internal object DuplicateRomFinder {
         recentKeys: Set<String>,
         savedKeys: Set<String>,
         keyOf: (RomLibrary.IndexEntry) -> String,
+        regionPriority: RegionPriority,
     ): Int {
         var sc = 0
         if (matchesAny(entry, favoriteKeys, keyOf)) sc += 1000
         if (matchesAny(entry, savedKeys, keyOf)) sc += 800
         if (matchesAny(entry, recentKeys, keyOf)) sc += 500
         val name = entry.filename.ifBlank { entry.title }.lowercase(Locale.ROOT)
-        if (name.contains("(usa)") || name.contains("(u)") || name.contains("(world)")) sc += 40
-        else if (name.contains("(europe)") || name.contains("(e)")) sc += 25
-        else if (name.contains("(japan)") || name.contains("(j)")) sc += 10
+        val hasUsa = name.contains("(usa)") || name.contains("(u)")
+        val hasEur = name.contains("(europe)") || name.contains("(e)")
+        val hasJpn = name.contains("(japan)") || name.contains("(j)")
+        val hasWorld = name.contains("(world)") || name.contains("(w)")
+        sc += when (regionPriority) {
+            RegionPriority.USA_FIRST -> when {
+                hasUsa || hasWorld -> 40
+                hasEur -> 25
+                hasJpn -> 10
+                else -> 0
+            }
+            RegionPriority.EUROPE_FIRST -> when {
+                hasEur -> 40
+                hasWorld -> 35
+                hasUsa -> 25
+                hasJpn -> 10
+                else -> 0
+            }
+            RegionPriority.JAPAN_FIRST -> when {
+                hasJpn -> 40
+                hasWorld -> 30
+                hasUsa -> 20
+                hasEur -> 10
+                else -> 0
+            }
+            RegionPriority.WORLD_FIRST -> when {
+                hasWorld -> 45
+                hasUsa -> 35
+                hasEur -> 25
+                hasJpn -> 10
+                else -> 0
+            }
+        }
         if (name.contains("[!]")) sc += 20
 
         REV_NUM.find(name)?.groupValues?.getOrNull(1)?.let { token ->
@@ -124,6 +167,8 @@ internal object DuplicateRomFinder {
         recents: List<String> = emptyList(),
         saved: Set<String> = emptySet(),
         keyOf: (RomLibrary.IndexEntry) -> String = { it.uri },
+        regionPriority: RegionPriority = RegionPriority.USA_FIRST,
+        hashOf: ((RomLibrary.IndexEntry) -> String?)? = null,
     ): DuplicateReport {
         val recentSet = recents.toSet()
         val buckets = LinkedHashMap<Pair<String, String>, MutableList<RomLibrary.IndexEntry>>()
@@ -135,12 +180,15 @@ internal object DuplicateRomFinder {
         }
 
         val groups = ArrayList<DuplicateGroup>()
+        val claimedUris = HashSet<String>()
         var totalDupes = 0
         var totalBytes = 0L
-        for ((key, list) in buckets) {
-            if (list.size <= 1) continue
+
+        fun emitGroup(platform: String, label: String, list: List<RomLibrary.IndexEntry>) {
             val sorted = list.sortedWith(
-                compareByDescending<RomLibrary.IndexEntry> { score(it, favorites, recentSet, saved, keyOf) }
+                compareByDescending<RomLibrary.IndexEntry> {
+                    score(it, favorites, recentSet, saved, keyOf, regionPriority)
+                }
                     .thenByDescending { it.size }
                     .thenBy { it.filename.length }
             )
@@ -150,11 +198,40 @@ internal object DuplicateRomFinder {
                     matchesAny(candidate, recentSet, keyOf) ||
                     matchesAny(candidate, saved, keyOf)
             }
-            if (remove.isEmpty()) continue
-            groups.add(DuplicateGroup(key.first, key.second, keep, remove))
+            if (remove.isEmpty()) return
+            groups.add(DuplicateGroup(platform, label, keep, remove))
+            claimedUris.add(keep.uri)
             totalDupes += remove.size
             for (r in remove) {
+                claimedUris.add(r.uri)
                 if (r.size > 0L) totalBytes += r.size
+            }
+        }
+
+        for ((key, list) in buckets) {
+            if (list.size <= 1) continue
+            emitGroup(key.first, key.second, list)
+        }
+
+        // Optional exact SHA-1 pass: only hashes same-platform, same-size files
+        // not already grouped by normalized title (catches renamed duplicates).
+        if (hashOf != null) {
+            val bySize = LinkedHashMap<Pair<String, Long>, MutableList<RomLibrary.IndexEntry>>()
+            for (entry in entries) {
+                if (entry.uri == Systems.SPLORE_URI || entry.uri in claimedUris || entry.size <= 0L) continue
+                bySize.getOrPut(entry.platform to entry.size) { mutableListOf() }.add(entry)
+            }
+            for ((key, sameSize) in bySize) {
+                if (sameSize.size <= 1) continue
+                val byHash = LinkedHashMap<String, MutableList<RomLibrary.IndexEntry>>()
+                for (entry in sameSize) {
+                    val digest = hashOf(entry)?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: continue
+                    byHash.getOrPut(digest) { mutableListOf() }.add(entry)
+                }
+                for ((digest, list) in byHash) {
+                    if (list.size <= 1) continue
+                    emitGroup(key.first, "exact:${digest.take(8)}", list)
+                }
             }
         }
         return DuplicateReport(groups, totalDupes, totalBytes)

@@ -394,7 +394,7 @@ impl Bezel {
             Platform::NeoGeo => &Self::NEOGEO,
             Platform::Pce => &Self::PCE,
             // An Android game draws itself: no overlay.
-            Platform::Android => &[Bezel::None],
+            Platform::Psp | Platform::Android => &[Bezel::None],
         }
     }
     /// Its name in the menus, and in an Overlays/<system>/list.txt.

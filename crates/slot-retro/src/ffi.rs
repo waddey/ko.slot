@@ -14,6 +14,7 @@ pub const GET_CAN_DUPE: c_uint = 3;
 pub const SHUTDOWN: c_uint = 7;
 pub const GET_SYSTEM_DIRECTORY: c_uint = 9;
 pub const SET_PIXEL_FORMAT: c_uint = 10;
+pub const SET_HW_RENDER: c_uint = 14;
 pub const GET_VARIABLE: c_uint = 15;
 pub const SET_VARIABLES: c_uint = 16;
 pub const GET_VARIABLE_UPDATE: c_uint = 17;
@@ -23,6 +24,35 @@ pub const GET_LOG_INTERFACE: c_uint = 27;
 pub const GET_SAVE_DIRECTORY: c_uint = 31;
 pub const SET_SYSTEM_AV_INFO: c_uint = 32;
 pub const SET_GEOMETRY: c_uint = 37;
+pub const GET_USERNAME: c_uint = 38;
+pub const GET_LANGUAGE: c_uint = 39;
+pub const GET_CORE_OPTIONS_VERSION: c_uint = 52;
+pub const GET_PREFERRED_HW_RENDER: c_uint = 56 | 0x10000;
+
+pub const HW_FRAME_BUFFER_VALID: usize = usize::MAX;
+pub const HW_CONTEXT_NONE: c_uint = 0;
+pub const HW_CONTEXT_OPENGLES2: c_uint = 2;
+pub const HW_CONTEXT_OPENGLES3: c_uint = 5;
+pub const HW_CONTEXT_OPENGLES_VERSION: c_uint = 6;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HwRenderCallback {
+    pub context_type: c_uint,
+    pub context_reset: Option<unsafe extern "C" fn()>,
+    pub get_current_framebuffer: Option<unsafe extern "C" fn() -> usize>,
+    pub get_proc_address: Option<unsafe extern "C" fn(*const c_char) -> *const c_void>,
+    pub depth: bool,
+    pub stencil: bool,
+    pub bottom_left_origin: bool,
+    pub version_major: c_uint,
+    pub version_minor: c_uint,
+    pub cache_context: bool,
+    pub context_destroy: Option<unsafe extern "C" fn()>,
+    pub debug_context: bool,
+}
+
+unsafe impl Send for HwRenderCallback {}
 // Libretro memory descriptors are borrowed pointers owned by the native core.
 pub const SET_MEMORY_MAPS: c_uint = 36 | 0x10000;
 
@@ -97,6 +127,11 @@ pub const PIXEL_FORMAT_0RGB1555: c_uint = 0;
 pub const PIXEL_FORMAT_XRGB8888: c_uint = 1;
 pub const PIXEL_FORMAT_RGB565: c_uint = 2;
 pub const DEVICE_JOYPAD: c_uint = 1;
+pub const DEVICE_ANALOG: c_uint = 5;
+pub const INDEX_ANALOG_LEFT: c_uint = 0;
+pub const INDEX_ANALOG_RIGHT: c_uint = 1;
+pub const ID_ANALOG_X: c_uint = 0;
+pub const ID_ANALOG_Y: c_uint = 1;
 /// A touchscreen: X and Y from -0x7fff to 0x7fff over the picture, PRESSED.
 pub const DEVICE_POINTER: c_uint = 6;
 pub const POINTER_X: c_uint = 0;

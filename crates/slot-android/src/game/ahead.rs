@@ -36,8 +36,9 @@ impl GameSession {
 
     pub fn runahead_supported(&self) -> bool {
         // PokeDaisy rebuilds its map past the screen's edges after every
-        // state load: never a speculative frame (its redraw is held_redraw).
+        // state load; PPSSPP is hardware-rendered with large states.
         self.core_kind != Core::PokeDaisy
+            && self.core_kind != Core::Ppsspp
             && !self.mgba_flash_runahead_guard && !self.sma4_runahead_guard
             && !self.in_multiplayer()
             && self.link.is_none() && !self.runahead_unavailable

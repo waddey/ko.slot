@@ -32,7 +32,7 @@ pub struct System {
     pub handheld: bool,
 }
 
-pub const SYSTEMS: [System; 16] = [
+pub const SYSTEMS: [System; 17] = [
     System {
         platform: Platform::Gba, name: "Game Boy Advance", dir: "GBA",
         extensions: &["gba"], folders: &["gba"], romm: &["gba"],
@@ -151,6 +151,14 @@ pub const SYSTEMS: [System; 16] = [
         romm: &["turbografx16--1", "pc-engine", "pcengine", "tg16", "supergrafx"],
         retroachievements: 8, screenscraper: 31,
         cores: [Core::BeetlePceFast, Core::BeetlePce], picture: (256, 224), handheld: false,
+    },
+    // PlayStation Portable (Beta): bundled PPSSPP GLES3 HLE core (no BIOS download required).
+    System {
+        platform: Platform::Psp, name: "PSP", dir: "PSP",
+        extensions: &["iso", "cso", "chd", "pbp"], folders: &["psp"],
+        romm: &["psp"],
+        retroachievements: 41, screenscraper: 61,
+        cores: [Core::Ppsspp, Core::Ppsspp], picture: (480, 272), handheld: false,
     },
     // The installed Android games (3.5.0): their own apps play them. No
     // files, folders, RomM, RetroAchievements or ScreenScraper; Core::Android

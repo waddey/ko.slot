@@ -73,6 +73,8 @@ open class MainActivity : Activity() {
         internal val WALLPAPER_TARGET_NAME = Regex("[A-Za-z0-9][A-Za-z0-9 -]{0,47}\\.png")
         internal const val LABEL_REQUEST = 4707
         internal const val STUDIO_PICTURE_REQUEST = 4712
+        internal const val EXPORT_BACKUP_REQUEST = 4721
+        internal const val IMPORT_BACKUP_REQUEST = 4722
         internal const val PREFS = "slot_konkr_library"
         internal const val PREFS_NAME = PREFS
         internal const val ROM_ROOT = "rom_root_uri"
@@ -121,6 +123,15 @@ open class MainActivity : Activity() {
     external fun nativeKey(code: Int, pressed: Boolean)
     external fun nativeTouch(action: Int, x: Float, y: Float, timeMs: Long)
     external fun nativeTwoFingers(gesture: Int)
+    external fun nativeAnalog(lx: Int, ly: Int, rx: Int, ry: Int)
+    external fun nativeSetUserPrefs(
+        pspRes: Int,
+        pspFs: Int,
+        pspAutoFs: Boolean,
+        pspCircle: Boolean,
+        showFps: Boolean,
+        ffSpeed: Int,
+    )
     external fun nativeAdoptManualStates()
     external fun nativeUpdateProgress(percent: Int)
     external fun nativeSetSlotFolder(place: Int)
@@ -1130,6 +1141,14 @@ open class MainActivity : Activity() {
                 uiVsyncCallbacks.set(0L); uiVsyncOver25ms.set(0L); uiVsyncOver40ms.set(0L)
             }
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                // Capture live GPU vendor/renderer once per surface creation for Hardware Report.
+                runCatching {
+                    val renderer = GLES20.glGetString(GLES20.GL_RENDERER).orEmpty()
+                    val vendor = GLES20.glGetString(GLES20.GL_VENDOR).orEmpty()
+                    if (renderer.isNotBlank() || vendor.isNotBlank()) {
+                        fyi.slot.konkr.ui.ConsoleStore.setCachedGpuInfo(this@MainActivity, renderer, vendor)
+                    }
+                }
                 // This GL thread asks for more CPU while a cart goes in
                 // (Android 13+, LaunchBoost); a new one starts over.
                 LaunchBoost.reset()
@@ -1707,6 +1726,14 @@ open class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (duplicate) return
+        if (requestCode == EXPORT_BACKUP_REQUEST) {
+            if (resultCode == RESULT_OK && data?.data != null) handleBackupExportResult(data.data!!)
+            return
+        }
+        if (requestCode == IMPORT_BACKUP_REQUEST) {
+            if (resultCode == RESULT_OK && data?.data != null) handleBackupImportResult(data.data!!)
+            return
+        }
         if (requestCode == SlotFolder.REQUEST) {
             wakeCarouselRender()
             slotFolder.picked(resultCode, data)

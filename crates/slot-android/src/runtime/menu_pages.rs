@@ -66,7 +66,7 @@ impl Engine {
             (Platform::NeoGeo|Platform::Pce,false)=>&[120,124],
             (Platform::NeoGeo|Platform::Pce,true)=>&[120,124,90],
             // An Android game draws its own screen.
-            (Platform::Android,_)=>&[],
+            (Platform::Psp | Platform::Android,_)=>&[],
         }
     }
 
@@ -124,7 +124,7 @@ impl Engine {
             (Platform::NeoGeo,true)=>&[SCREEN_SIZE_KEY,SHADER_NEOGEO_KEY,BEZEL_NEOGEO_KEY],
             (Platform::Pce,false)=>&[SCREEN_SIZE_KEY,SHADER_PCE_KEY],
             (Platform::Pce,true)=>&[SCREEN_SIZE_KEY,SHADER_PCE_KEY,BEZEL_PCE_KEY],
-            (Platform::Android,_)=>&[],
+            (Platform::Psp | Platform::Android,_)=>&[],
         }
     }
 
@@ -412,7 +412,7 @@ impl Engine {
             (Platform::Pce,false,false)=>&[118,120,124],
             (Platform::Pce,false,true)=>&[118,120,124,90],
             // No emulator rows: Android runs the game.
-            (Platform::Android,_,_)=>&[],
+            (Platform::Psp | Platform::Android,_,_)=>&[],
         }
     }
 
@@ -473,7 +473,7 @@ impl Engine {
             (Platform::Pce,false,false)=>&[CORE_PCE_KEY,SCREEN_SIZE_KEY,SHADER_PCE_KEY],
             (Platform::Pce,false,true)=>&[CORE_PCE_KEY,SCREEN_SIZE_KEY,SHADER_PCE_KEY,BEZEL_PCE_KEY],
             // No emulator rows: Android runs the game.
-            (Platform::Android,_,_)=>&[],
+            (Platform::Psp | Platform::Android,_,_)=>&[],
         }
     }
 

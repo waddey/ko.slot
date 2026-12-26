@@ -243,7 +243,7 @@ impl Collection {
 pub const DEFAULT_SYSTEMS: [Platform; Platform::ALL.len()] = [
     Platform::Gba, Platform::Gbc, Platform::Gb, Platform::Snes, Platform::Nes,
     Platform::Md, Platform::Sms, Platform::Gg, Platform::Ngp, Platform::NeoGeo,
-    Platform::Pce, Platform::Lynx, Platform::Ws, Platform::Pokemini, Platform::Pico8,
+    Platform::Pce, Platform::Psp, Platform::Lynx, Platform::Ws, Platform::Pokemini, Platform::Pico8,
     Platform::Android,
 ];
 

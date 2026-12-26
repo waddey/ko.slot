@@ -32,7 +32,7 @@ pub fn family(platform: Platform) -> Option<&'static str> {
     match platform {
         Nes | Snes | Md | Sms | Pce | NeoGeo => Some(CRT),
         Gb | Gbc | Gba | Gg | Ngp | Ws | Lynx | Pico8 => Some(LCD),
-        Pokemini | Android => None,
+        Pokemini | Psp | Android => None,
     }
 }
 

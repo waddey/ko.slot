@@ -122,14 +122,28 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
             }
             val copyAt = SystemClock.elapsedRealtime()
             val dir = File(cacheDir, "rom-cache").apply { mkdirs() }
-            val target = File(dir, "$digest.$ext")
+            val isPsp = Systems.platformFor(ext) == Systems.PSP
+            if (isPsp) {
+                step = "psp_assets"
+                ensurePspAssetsExtracted(this@loadGameFromSaf)
+            }
+            val directPspFile = if (isPsp) resolveSafDirectFile(source) else null
+            val target = directPspFile ?: File(dir, "$digest.$ext")
             // Always open via Android SAF; no assumptions about physical filesystem paths.
             // A warm copy of this ROM under way is waited for, not made twice.
             // Splore is no file: PICO-8 opens it with -splore, and the
             // cart it is given only names it.
             if (splore && !target.isFile) target.writeText(Systems.SPLORE_CART)
-            if (twin == null && (!target.isFile || target.length() < Systems.minRomBytes(ext))) RomWarmCache.awaitCopy(rawUri, target)
-            if (!target.isFile || target.length() < Systems.minRomBytes(ext)) {
+            if (directPspFile == null && twin == null && (!target.isFile || target.length() < Systems.minRomBytes(ext))) {
+                RomWarmCache.awaitCopy(rawUri, target)
+            }
+            if (directPspFile == null && (!target.isFile || target.length() < Systems.minRomBytes(ext))) {
+                if (isPsp) {
+                    // Evict any previously cached PSP disc image so storage stays bounded.
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && Systems.platformFor(f.extension) == Systems.PSP) f.delete()
+                    }
+                }
                 val temp = File(dir, "$digest.tmp")
                 try {
                     if (ext == Systems.NEOGEO_SET) contentResolver.openInputStream(source)?.use { input ->
@@ -433,3 +447,62 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
         }
     }
 }
+
+/**
+ * Extracts bundled PPSSPP assets from `assets/ppsspp_assets.zip` into
+ * `filesDir/BIOS/PPSSPP/` on first PSP launch. Zero downloads or manual BIOS setup.
+ */
+internal fun ensurePspAssetsExtracted(context: Context) {
+    val dest = File(context.filesDir, "BIOS/PPSSPP")
+    val marker = File(dest, ".ko-slot-v1")
+    if (marker.isFile) return
+    synchronized(context.applicationContext) {
+        if (marker.isFile) return
+        dest.mkdirs()
+        val canonicalRoot = dest.canonicalFile
+        context.assets.open("ppsspp_assets.zip").use { raw ->
+            java.util.zip.ZipInputStream(java.io.BufferedInputStream(raw)).use { zip ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    val rel = entry.name.replace('\\', '/')
+                    if (rel.isEmpty() || rel.startsWith("/") || rel.contains("..") || rel.contains('\u0000')) {
+                        continue
+                    }
+                    val target = File(canonicalRoot, rel).canonicalFile
+                    if (!target.path.startsWith(canonicalRoot.path + File.separator)) continue
+                    target.parentFile?.mkdirs()
+                    target.outputStream().buffered().use { out ->
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+            }
+        }
+        marker.writeText("ok\n", Charsets.UTF_8)
+    }
+}
+
+/**
+ * Best-effort direct POSIX path resolution for large PSP disc images (ISO/CSO/CHD/PBP)
+ * so launching skips copying gigabytes into `cacheDir`. Falls back to SAF copy if unreadable.
+ */
+internal fun resolveSafDirectFile(uri: Uri): File? = runCatching {
+    val docId = android.provider.DocumentsContract.getDocumentId(uri)
+    val colon = docId.indexOf(':')
+    if (colon <= 0) return null
+    val volume = docId.substring(0, colon)
+    val relPath = docId.substring(colon + 1)
+    if (relPath.isEmpty() || relPath.contains("..")) return null
+    val base = if (volume.equals("primary", ignoreCase = true)) {
+        "/storage/emulated/0"
+    } else {
+        "/storage/$volume"
+    }
+    val file = File(base, relPath)
+    if (file.isFile && file.canRead() && file.length() >= 336L) file else null
+}.getOrNull()

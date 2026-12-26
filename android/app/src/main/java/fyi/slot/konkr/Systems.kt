@@ -25,6 +25,7 @@ internal object Systems {
     const val PICO8 = "PICO8"
     const val NEOGEO = "NEOGEO"
     const val PCE = "PCE"
+    const val PSP = "PSP"
 
     /** A Neo Geo game is a whole .zip set (FinalBurn Neo reads it by its
      *  name): "zip" is its cartridge extension, the scan's rom_ext. */
@@ -87,6 +88,8 @@ internal object Systems {
         SystemRow(NEOGEO, listOf("zip", "neo"), listOf("neogeo"), listOf("neogeoaes", "neogeomvs", "neo-geo", "neogeo"), 27, 142, listOf("fbneo", "geolith"), home = true),
         // PC Engine, TurboGrafx-16 and SuperGrafx on one shelf; a .sgx always on Beetle PCE.
         SystemRow(PCE, listOf("pce", "sgx"), listOf("pcengine", "tg16", "supergrafx"), listOf("turbografx16--1", "pc-engine", "pcengine", "tg16", "supergrafx"), 8, 31, listOf("mednafen_pce_fast", "mednafen_pce"), home = true),
+        // PlayStation Portable (Beta): bundled PPSSPP GLES3 HLE core (zero BIOS setup).
+        SystemRow(PSP, listOf("iso", "cso", "chd", "pbp"), listOf("psp"), listOf("psp"), 41, 61, listOf("ppsspp", "ppsspp"), home = true),
     )
 
     /** Every shelf key, in the native side's order. */
@@ -156,6 +159,7 @@ internal object Systems {
         "geolith" to "Geolith",
         "mednafen_pce_fast" to "Beetle PCE Fast",
         "mednafen_pce" to "Beetle PCE",
+        "ppsspp" to "PPSSPP",
     )
 
     val CORE_FOLDERS: Set<String> = FOLDERS.values.toSet()

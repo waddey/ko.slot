@@ -884,7 +884,7 @@ impl Settings {
             slot_store::Platform::NeoGeo=>self.shader_neogeo,
             slot_store::Platform::Pce=>self.shader_pce,
             // An Android game draws itself: slot. puts no shader on it.
-            slot_store::Platform::Android=>Shader::Off,
+            slot_store::Platform::Psp | slot_store::Platform::Android=>Shader::Off,
         }
     }
     pub fn set_shader_for(&mut self,platform:slot_store::Platform,shader:Shader) {
@@ -904,7 +904,7 @@ impl Settings {
             slot_store::Platform::Pico8=>self.shader_pico8=shader,
             slot_store::Platform::NeoGeo=>self.shader_neogeo=shader,
             slot_store::Platform::Pce=>self.shader_pce=shader,
-            slot_store::Platform::Android=>{}
+            slot_store::Platform::Psp | slot_store::Platform::Android=>{}
         }
     }
     /// The Shader row's key of a home console (47 NES, 48 SNES, 49 MD,
@@ -992,7 +992,7 @@ impl Settings {
             Pico8 => BLENDING_PICO8_KEY,
             NeoGeo => BLENDING_NEOGEO_KEY, Pce => BLENDING_PCE_KEY,
             // No Frame Blending row: a key no row has.
-            Android => usize::MAX }
+            Psp | Android => usize::MAX }
     }
 
     /// The system a Frame Blending key belongs to.
@@ -1011,7 +1011,7 @@ impl Settings {
             Pico8 => &mut self.blending_pico8,
             NeoGeo => &mut self.blending_neogeo, Pce => &mut self.blending_pce,
             // Never shown for Android: PICO-8's, which no Android game reads.
-            Android => &mut self.blending_pico8,
+            Psp | Android => &mut self.blending_pico8,
         }
     }
 
@@ -1074,7 +1074,7 @@ impl Settings {
             Lynx => self.blending_lynx, Pokemini => self.blending_pokemini,
             Pico8 => self.blending_pico8,
             NeoGeo => self.blending_neogeo, Pce => self.blending_pce,
-            Android => Blending::default(),
+            Psp | Android => Blending::default(),
         }
     }
 
@@ -1121,7 +1121,7 @@ impl Settings {
             slot_store::Platform::Pico8=>self.bezel_pico8,
             slot_store::Platform::NeoGeo=>self.bezel_neogeo,
             slot_store::Platform::Pce=>self.bezel_pce,
-            slot_store::Platform::Android=>Bezel::None,
+            slot_store::Platform::Psp | slot_store::Platform::Android=>Bezel::None,
         }
     }
     pub fn set_bezel_for(&mut self,platform:slot_store::Platform,value:Bezel) {
@@ -1141,7 +1141,7 @@ impl Settings {
             slot_store::Platform::Pico8=>self.bezel_pico8=value,
             slot_store::Platform::NeoGeo=>self.bezel_neogeo=value,
             slot_store::Platform::Pce=>self.bezel_pce=value,
-            slot_store::Platform::Android=>{}
+            slot_store::Platform::Psp | slot_store::Platform::Android=>{}
         }
     }
     /// The Bezel row's settings key for each system.
@@ -1158,7 +1158,7 @@ impl Settings {
             slot_store::Platform::NeoGeo=>BEZEL_NEOGEO_KEY,
             slot_store::Platform::Pce=>BEZEL_PCE_KEY,
             // No Bezel row for Android: a key no row has.
-            slot_store::Platform::Android=>usize::MAX,
+            slot_store::Platform::Psp | slot_store::Platform::Android=>usize::MAX,
         }
     }
     /// Once per handheld: a 3.0 system whose overlay would only have thin

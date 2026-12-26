@@ -149,3 +149,29 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTwoFingers(
 ) {
     TWO_FINGERS.store(gesture.clamp(0, 5) as u8, Ordering::Release);
 }
+
+/// Live analog stick axes (-32767..=32767) for PPSSPP and analog cores.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAnalog(
+    _env: *mut c_void, _this: *mut c_void, lx: i32, ly: i32, rx: i32, ry: i32,
+) {
+    ANALOG_LEFT_X.store(lx.clamp(-32767, 32767) as i16, Ordering::Release);
+    ANALOG_LEFT_Y.store(ly.clamp(-32767, 32767) as i16, Ordering::Release);
+    ANALOG_RIGHT_X.store(rx.clamp(-32767, 32767) as i16, Ordering::Release);
+    ANALOG_RIGHT_Y.store(ry.clamp(-32767, 32767) as i16, Ordering::Release);
+}
+
+/// User emulation & PSP preferences synced from Kotlin Settings.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetUserPrefs(
+    _env: *mut c_void, _this: *mut c_void,
+    psp_res: i32, psp_fs: i32, psp_auto_fs: u8, psp_circle: u8,
+    show_fps: u8, ff_speed: i32,
+) {
+    PSP_RES_SCALE.store(psp_res.clamp(1, 3) as u8, Ordering::Release);
+    PSP_FRAMESKIP.store(psp_fs.clamp(0, 2) as u8, Ordering::Release);
+    PSP_AUTO_FRAMESKIP.store(psp_auto_fs != 0, Ordering::Release);
+    PSP_CONFIRM_CIRCLE.store(psp_circle != 0, Ordering::Release);
+    USER_SHOW_FPS.store(show_fps != 0, Ordering::Release);
+    USER_FF_SPEED.store(ff_speed.clamp(0, 8) as u8, Ordering::Release);
+}

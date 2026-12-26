@@ -27,6 +27,8 @@ internal object ConsoleTheme {
 
     @Volatile var currentTheme: ThemeMode = ThemeMode.DARK
         private set
+    @Volatile var currentAccentPreset: AccentPreset = AccentPreset.SKY
+        private set
 
     // Dynamic palette tokens: Dark (default) / AMOLED Black / Light
     @Volatile var bg: Int = rgb(0x0E, 0x10, 0x14)
@@ -51,11 +53,12 @@ internal object ConsoleTheme {
     @Volatile var danger: Int = rgb(0xF8, 0x71, 0x71)
 
     fun syncTheme(context: Context) {
-        applyTheme(ConsoleStore.themeMode(context))
+        applyTheme(ConsoleStore.themeMode(context), ConsoleStore.accentPreset(context))
     }
 
-    fun applyTheme(mode: ThemeMode) {
+    fun applyTheme(mode: ThemeMode, accentPreset: AccentPreset = currentAccentPreset) {
         currentTheme = mode
+        currentAccentPreset = accentPreset
         when (mode) {
             ThemeMode.DARK -> {
                 bg = rgb(0x0E, 0x10, 0x14)
@@ -116,6 +119,30 @@ internal object ConsoleTheme {
                 success = rgb(0x05, 0x96, 0x69)
                 warning = rgb(0xD9, 0x77, 0x06)
                 danger = rgb(0xDC, 0x26, 0x26)
+            }
+        }
+        val light = mode == ThemeMode.LIGHT
+        when (accentPreset) {
+            AccentPreset.SKY -> Unit
+            AccentPreset.EMERALD -> {
+                accent = if (light) rgb(0x05, 0x96, 0x69) else rgb(0x34, 0xD3, 0x99)
+                accentDim = if (light) rgb(0xD1, 0xFA, 0xE5) else rgb(0x0E, 0x2E, 0x24)
+            }
+            AccentPreset.VIOLET -> {
+                accent = if (light) rgb(0x7C, 0x3A, 0xED) else rgb(0xA7, 0x8B, 0xFA)
+                accentDim = if (light) rgb(0xED, 0xE9, 0xFE) else rgb(0x23, 0x1A, 0x3D)
+            }
+            AccentPreset.AMBER -> {
+                accent = if (light) rgb(0xD9, 0x77, 0x06) else rgb(0xFB, 0xBF, 0x24)
+                accentDim = if (light) rgb(0xFE, 0xF3, 0xC7) else rgb(0x33, 0x26, 0x0D)
+            }
+            AccentPreset.ROSE -> {
+                accent = if (light) rgb(0xE1, 0x1D, 0x48) else rgb(0xFB, 0x71, 0x85)
+                accentDim = if (light) rgb(0xFF, 0xE4, 0xE6) else rgb(0x35, 0x14, 0x1E)
+            }
+            AccentPreset.MONO -> {
+                accent = if (light) rgb(0x0F, 0x17, 0x2A) else rgb(0xE2, 0xE8, 0xF0)
+                accentDim = if (light) rgb(0xE2, 0xE8, 0xF0) else rgb(0x24, 0x2A, 0x34)
             }
         }
     }
@@ -303,77 +330,85 @@ internal object ConsoleTheme {
     const val SECTION_FAVORITES = "__FAVORITES__"
     const val SECTION_ALL = "__ALL__"
     const val SECTION_APPS = "__APPS__"
+    const val SECTION_COLLECTION_PREFIX = "__COL__:"
 
-    fun platformDisplayName(key: String): String = when (key) {
-        SECTION_RECENTS -> "Recents"
-        SECTION_FAVORITES -> "Favorites"
-        SECTION_ALL -> "All Games"
-        SECTION_APPS -> "Android"
-        Systems.GBA -> "GBA"
-        Systems.GB -> "Game Boy"
-        Systems.GBC -> "GB Color"
-        Systems.NES -> "NES"
-        Systems.SNES -> "SNES"
-        Systems.MD -> "Mega Drive"
-        Systems.SMS -> "Master System"
-        Systems.GG -> "Game Gear"
-        Systems.NGP -> "NG Pocket"
-        Systems.WS -> "WonderSwan"
-        Systems.LYNX -> "Lynx"
-        Systems.POKEMINI -> "Pokémon mini"
-        Systems.PICO8 -> "PICO-8"
-        Systems.NEOGEO -> "Neo Geo"
-        Systems.PCE -> "PC Engine"
+    fun platformDisplayName(key: String): String = when {
+        key.startsWith(SECTION_COLLECTION_PREFIX) -> key.removePrefix(SECTION_COLLECTION_PREFIX)
+        key == SECTION_RECENTS -> "Recents"
+        key == SECTION_FAVORITES -> "Favorites"
+        key == SECTION_ALL -> "All Games"
+        key == SECTION_APPS -> "Android"
+        key == Systems.GBA -> "GBA"
+        key == Systems.GB -> "Game Boy"
+        key == Systems.GBC -> "GB Color"
+        key == Systems.NES -> "NES"
+        key == Systems.SNES -> "SNES"
+        key == Systems.MD -> "Mega Drive"
+        key == Systems.SMS -> "Master System"
+        key == Systems.GG -> "Game Gear"
+        key == Systems.NGP -> "NG Pocket"
+        key == Systems.WS -> "WonderSwan"
+        key == Systems.LYNX -> "Lynx"
+        key == Systems.POKEMINI -> "Pokémon mini"
+        key == Systems.PICO8 -> "PICO-8"
+        key == Systems.NEOGEO -> "Neo Geo"
+        key == Systems.PCE -> "PC Engine"
+        key == Systems.PSP -> "PSP (Beta)"
         else -> key
     }
 
-    fun platformShortName(key: String): String = when (key) {
-        SECTION_RECENTS -> "Recents"
-        SECTION_FAVORITES -> "Favorites"
-        SECTION_ALL -> "All"
-        SECTION_APPS -> "Apps"
-        Systems.MD -> "MD"
-        Systems.SMS -> "SMS"
-        Systems.GG -> "GG"
-        Systems.NGP -> "NGP"
-        Systems.WS -> "WS"
-        Systems.POKEMINI -> "Mini"
-        Systems.NEOGEO -> "Neo Geo"
-        Systems.PCE -> "PCE"
+    fun platformShortName(key: String): String = when {
+        key.startsWith(SECTION_COLLECTION_PREFIX) -> key.removePrefix(SECTION_COLLECTION_PREFIX)
+        key == SECTION_RECENTS -> "Recents"
+        key == SECTION_FAVORITES -> "Favorites"
+        key == SECTION_ALL -> "All"
+        key == SECTION_APPS -> "Apps"
+        key == Systems.MD -> "MD"
+        key == Systems.SMS -> "SMS"
+        key == Systems.GG -> "GG"
+        key == Systems.NGP -> "NGP"
+        key == Systems.WS -> "WS"
+        key == Systems.POKEMINI -> "Mini"
+        key == Systems.NEOGEO -> "Neo Geo"
+        key == Systems.PCE -> "PCE"
+        key == Systems.PSP -> "PSP"
         else -> platformDisplayName(key)
     }
 
-    fun platformIcon(key: String): Int = when (key) {
-        SECTION_RECENTS -> R.drawable.ic_ui_clock
-        SECTION_FAVORITES -> R.drawable.ic_ui_star
-        SECTION_ALL -> R.drawable.ic_ui_layers
-        SECTION_APPS -> R.drawable.ic_ui_apps
-        Systems.GBA -> R.drawable.ic_plat_gba
-        Systems.GB, Systems.GBC -> R.drawable.ic_plat_gb
-        Systems.NES -> R.drawable.ic_plat_nes
-        Systems.SNES -> R.drawable.ic_plat_snes
-        Systems.MD -> R.drawable.ic_plat_md
-        Systems.NEOGEO -> R.drawable.ic_plat_neogeo
-        Systems.PCE -> R.drawable.ic_plat_pce
-        Systems.PICO8 -> R.drawable.ic_plat_pico8
+    fun platformIcon(key: String): Int = when {
+        key.startsWith(SECTION_COLLECTION_PREFIX) -> R.drawable.ic_ui_layers
+        key == SECTION_RECENTS -> R.drawable.ic_ui_clock
+        key == SECTION_FAVORITES -> R.drawable.ic_ui_star
+        key == SECTION_ALL -> R.drawable.ic_ui_layers
+        key == SECTION_APPS -> R.drawable.ic_ui_apps
+        key == Systems.GBA -> R.drawable.ic_plat_gba
+        key == Systems.GB || key == Systems.GBC -> R.drawable.ic_plat_gb
+        key == Systems.NES -> R.drawable.ic_plat_nes
+        key == Systems.SNES -> R.drawable.ic_plat_snes
+        key == Systems.MD -> R.drawable.ic_plat_md
+        key == Systems.NEOGEO -> R.drawable.ic_plat_neogeo
+        key == Systems.PCE -> R.drawable.ic_plat_pce
+        key == Systems.PICO8 -> R.drawable.ic_plat_pico8
+        key == Systems.PSP -> R.drawable.ic_ui_gamepad
         else -> R.drawable.ic_plat_generic
     }
 
     fun platformAccent(key: String): Int {
         val light = currentTheme == ThemeMode.LIGHT
-        return when (key) {
-            Systems.GBA -> if (light) Color.rgb(0x4F, 0x46, 0xE5) else Color.rgb(0x81, 0x8C, 0xF8)
-            Systems.GB -> if (light) Color.rgb(0x4D, 0x7C, 0x0F) else Color.rgb(0xA3, 0xE6, 0x35)
-            Systems.GBC -> if (light) Color.rgb(0xB4, 0x53, 0x09) else Color.rgb(0xFB, 0xBF, 0x24)
-            Systems.NES -> if (light) Color.rgb(0xDC, 0x26, 0x26) else Color.rgb(0xF8, 0x71, 0x71)
-            Systems.SNES -> if (light) Color.rgb(0x7C, 0x3A, 0xED) else Color.rgb(0xA7, 0x8B, 0xFA)
-            Systems.MD -> if (light) Color.rgb(0x25, 0x63, 0xEB) else Color.rgb(0x60, 0xA5, 0xFA)
-            Systems.SMS, Systems.GG -> if (light) Color.rgb(0x0D, 0x94, 0x88) else Color.rgb(0x2D, 0xD4, 0xBF)
-            Systems.NEOGEO -> if (light) Color.rgb(0xEA, 0x58, 0x0C) else Color.rgb(0xFB, 0x92, 0x3C)
-            Systems.PCE -> if (light) Color.rgb(0xDB, 0x27, 0x77) else Color.rgb(0xF4, 0x72, 0xB6)
-            Systems.PICO8 -> if (light) Color.rgb(0xE1, 0x1D, 0x48) else Color.rgb(0xFB, 0x71, 0x85)
-            SECTION_FAVORITES -> if (light) Color.rgb(0xD9, 0x77, 0x06) else Color.rgb(0xFB, 0xBF, 0x24)
-            SECTION_APPS -> if (light) Color.rgb(0x05, 0x96, 0x69) else Color.rgb(0x34, 0xD3, 0x99)
+        return when {
+            key == Systems.GBA -> if (light) Color.rgb(0x4F, 0x46, 0xE5) else Color.rgb(0x81, 0x8C, 0xF8)
+            key == Systems.GB -> if (light) Color.rgb(0x4D, 0x7C, 0x0F) else Color.rgb(0xA3, 0xE6, 0x35)
+            key == Systems.GBC -> if (light) Color.rgb(0xB4, 0x53, 0x09) else Color.rgb(0xFB, 0xBF, 0x24)
+            key == Systems.NES -> if (light) Color.rgb(0xDC, 0x26, 0x26) else Color.rgb(0xF8, 0x71, 0x71)
+            key == Systems.SNES -> if (light) Color.rgb(0x7C, 0x3A, 0xED) else Color.rgb(0xA7, 0x8B, 0xFA)
+            key == Systems.MD -> if (light) Color.rgb(0x25, 0x63, 0xEB) else Color.rgb(0x60, 0xA5, 0xFA)
+            key == Systems.SMS || key == Systems.GG -> if (light) Color.rgb(0x0D, 0x94, 0x88) else Color.rgb(0x2D, 0xD4, 0xBF)
+            key == Systems.NEOGEO -> if (light) Color.rgb(0xEA, 0x58, 0x0C) else Color.rgb(0xFB, 0x92, 0x3C)
+            key == Systems.PCE -> if (light) Color.rgb(0xDB, 0x27, 0x77) else Color.rgb(0xF4, 0x72, 0xB6)
+            key == Systems.PSP -> if (light) Color.rgb(0x4F, 0x46, 0xE5) else Color.rgb(0x81, 0x8C, 0xF8)
+            key == Systems.PICO8 -> if (light) Color.rgb(0xE1, 0x1D, 0x48) else Color.rgb(0xFB, 0x71, 0x85)
+            key == SECTION_FAVORITES -> if (light) Color.rgb(0xD9, 0x77, 0x06) else Color.rgb(0xFB, 0xBF, 0x24)
+            key == SECTION_APPS -> if (light) Color.rgb(0x05, 0x96, 0x69) else Color.rgb(0x34, 0xD3, 0x99)
             else -> accent
         }
     }

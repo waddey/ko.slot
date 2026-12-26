@@ -121,4 +121,32 @@ class DuplicateRomFinderTest {
         assertEquals(0, report.totalDuplicates)
         assertTrue(report.groups.isEmpty())
     }
+
+    @Test fun honorsRegionPriorityAndSha1ExactDuplicates() {
+        val entries = listOf(
+            rom("eu", "Advance Wars (Europe).gba", "GBA", size = 8_000_000L),
+            rom("us", "Advance Wars (USA).gba", "GBA", size = 8_000_000L),
+            rom("jp", "Advance Wars (Japan).gba", "GBA", size = 8_000_000L),
+        )
+        val euReport = DuplicateRomFinder.findDuplicates(entries, regionPriority = DuplicateRomFinder.RegionPriority.EUROPE_FIRST)
+        assertEquals("eu", euReport.groups.single().keep.uri)
+
+        val jpReport = DuplicateRomFinder.findDuplicates(entries, regionPriority = DuplicateRomFinder.RegionPriority.JAPAN_FIRST)
+        assertEquals("jp", jpReport.groups.single().keep.uri)
+
+        val renamed = listOf(
+            rom("a", "Game Alpha.gba", "GBA", size = 4_000_000L),
+            rom("b", "Totally Different Name.gba", "GBA", size = 4_000_000L),
+            rom("c", "Other Game.gba", "GBA", size = 4_000_000L),
+        )
+        val hashes = mapOf("a" to "deadbeef", "b" to "deadbeef", "c" to "cafebabe")
+        val shaReport = DuplicateRomFinder.findDuplicates(
+            entries = renamed,
+            favorites = setOf("b"),
+            hashOf = { hashes[it.uri] },
+        )
+        assertEquals(1, shaReport.groups.size)
+        assertEquals("b", shaReport.groups[0].keep.uri)
+        assertEquals(listOf("a"), shaReport.groups[0].remove.map { it.uri })
+    }
 }

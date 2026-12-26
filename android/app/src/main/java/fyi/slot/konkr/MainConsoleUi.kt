@@ -15,6 +15,7 @@ import fyi.slot.konkr.input.ConsoleAction
 import fyi.slot.konkr.input.ConsoleKeyEngine
 import fyi.slot.konkr.input.KeyMapperOverlay
 import fyi.slot.konkr.input.KeyTrigger
+import fyi.slot.konkr.ui.CollectionsStore
 import fyi.slot.konkr.ui.ConsoleShellView
 import fyi.slot.konkr.ui.ConsoleStore
 import fyi.slot.konkr.ui.ConsoleTheme
@@ -22,6 +23,7 @@ import fyi.slot.konkr.ui.ConsoleTheme.dp
 import fyi.slot.konkr.ui.ConsoleTheme.styleLabel
 import fyi.slot.konkr.ui.ConsoleTheme.styleTitle
 import fyi.slot.konkr.ui.InGameMenuOverlay
+import fyi.slot.konkr.ui.PlaytimeStore
 import fyi.slot.konkr.ui.SpaceKeyAction
 import org.json.JSONObject
 import java.io.File
@@ -145,7 +147,8 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                         "• Genesis Plus GX, PicoDrive, Gearsystem (MD / SMS / GG)\n" +
                         "• Beetle PCE / PCE Fast, Beetle NGP, RACE (PCE / NGP)\n" +
                         "• Beetle WonderSwan, Handy, Beetle Lynx (WS / Lynx)\n" +
-                        "• FinalBurn Neo, Geolith, PokeMini, Fake-08\n\n" +
+                        "• FinalBurn Neo, Geolith, PokeMini, Fake-08\n" +
+                        "• PPSSPP (PSP Beta — Henrik Rydgård & Libretro PPSSPP)\n\n" +
                         "ANDROID & KOTLIN LIBRARIES\n" +
                         "• Kotlin Standard Library & Android Open Source Project (AOSP)\n" +
                         "• AndroidX Core (androidx.core)\n" +
@@ -168,8 +171,38 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
                 dialog.show()
             }
         },
+        onExportBackup = { openBackupExportPicker() },
+        onImportBackup = { openBackupImportPicker() },
+        onFetchCovers = {
+            requestArtworkRefresh()
+            SlotToast.makeText(this, "Fetching missing cover art in background…", Toast.LENGTH_SHORT).show()
+        },
+        onResetPlaytime = {
+            runCatching {
+                val dialog = SlotModalDialog(
+                    this,
+                    "RESET PLAYTIME",
+                    "Clear all recorded playtime and last-played timestamps? Your saves and games are NOT affected.",
+                )
+                dialog.addButton("Cancel") { dialog.dismiss() }
+                dialog.addButton("Reset") {
+                    PlaytimeStore.clear(filesDir)
+                    consoleShell?.refreshState()
+                    dialog.dismiss()
+                    SlotToast.makeText(this, "Playtime stats cleared", Toast.LENGTH_SHORT).show()
+                }
+                dialog.show()
+            }
+        },
+        onManageCollections = { uri, title, onDone -> showManageCollectionsDialog(uri, title, onDone) },
+        onCreateCollection = { onDone -> showCreateCollectionDialog(onDone) },
+        onEmulationPrefsChanged = { syncNativeUserPrefs() },
+        onSleepTimerChanged = { rescheduleSleepTimer() },
+        activeSleepLabel = { currentSleepRemainingLabel() },
+        onShowHardwareReport = { showHardwareReportDialog() },
     )
     consoleShell = shell
+    syncNativeUserPrefs()
     frame.addView(shell, FrameLayout.LayoutParams(-1, -1))
     slotUpdater.onStatusChange = { status, available ->
         if (!isDestroyed) consoleShell?.setUpdateStatus(status, available)
@@ -206,12 +239,20 @@ private fun MainActivity.removeDuplicateRomsFromConsoleUi() {
         val favorites = ConsoleStore.loadFavorites(filesDir)
         val recents = ConsoleStore.loadRecents(filesDir)
         val savedUris = collectSavedRomUris(filesDir, roms)
+        val regionPrio = ConsoleStore.regionPriority(this)
+        val scanMode = ConsoleStore.duplicateScanMode(this)
+        val hashFn: ((RomLibrary.IndexEntry) -> String?)? =
+            if (scanMode == DuplicateRomFinder.DuplicateScanMode.TITLE_AND_SHA1) {
+                { entry -> computeSafSha1(entry.uri) }
+            } else null
         val report = DuplicateRomFinder.findDuplicates(
             entries = roms,
             favorites = favorites,
             recents = recents,
             saved = savedUris,
             keyOf = { GameKeys.name(it.uri) },
+            regionPriority = regionPrio,
+            hashOf = hashFn,
         )
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
@@ -414,6 +455,239 @@ private var pendingRestartRun: Runnable? = null
 private var modernSelectHeld: Boolean = false
 private var modernStartHeld: Boolean = false
 private var kidSettingsHoldRun: Runnable? = null
+private var activeGameStartedAtMs: Long = 0L
+private var sleepDeadlineMs: Long = 0L
+private var sleepWarn5Run: Runnable? = null
+private var sleepWarn1Run: Runnable? = null
+private var sleepFireRun: Runnable? = null
+
+internal fun MainActivity.syncNativeUserPrefs() {
+    runCatching {
+        nativeSetUserPrefs(
+            ConsoleStore.pspResScale(this),
+            ConsoleStore.pspFrameskip(this),
+            ConsoleStore.pspAutoFrameskip(this),
+            ConsoleStore.pspConfirmCircle(this),
+            ConsoleStore.showFpsCounter(this),
+            ConsoleStore.fastForwardSpeed(this),
+        )
+    }
+}
+
+internal fun MainActivity.computeSafSha1(rawUri: String): String? = runCatching {
+    val digest = java.security.MessageDigest.getInstance("SHA-1")
+    contentResolver.openInputStream(Uri.parse(rawUri))?.use { inp ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = inp.read(buf)
+            if (n < 0) break
+            digest.update(buf, 0, n)
+        }
+    } ?: return null
+    digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+}.getOrNull()
+
+internal fun MainActivity.openBackupExportPicker() {
+    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(java.util.Date())
+    val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(android.content.Intent.CATEGORY_OPENABLE)
+        type = "application/zip"
+        putExtra(android.content.Intent.EXTRA_TITLE, "ko-slot-backup-$stamp.zip")
+    }
+    runCatching { startActivityForResult(intent, MainActivity.EXPORT_BACKUP_REQUEST) }
+        .onFailure { SlotToast.makeText(this, "No file picker available.", Toast.LENGTH_SHORT).show() }
+}
+
+internal fun MainActivity.openBackupImportPicker() {
+    val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(android.content.Intent.CATEGORY_OPENABLE)
+        type = "application/zip"
+    }
+    runCatching { startActivityForResult(intent, MainActivity.IMPORT_BACKUP_REQUEST) }
+        .onFailure { SlotToast.makeText(this, "No file picker available.", Toast.LENGTH_SHORT).show() }
+}
+
+internal fun MainActivity.handleBackupExportResult(uri: Uri) {
+    SlotToast.makeText(this, "Exporting backup…", Toast.LENGTH_SHORT).show()
+    organizerWorker.execute {
+        val result = runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                BackupZipManager.exportBackupZip(this, out)
+            } ?: error("Cannot open output file")
+        }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            result.onSuccess { res ->
+                val mb = String.format(Locale.US, "%.1f", res.bytes / (1024.0 * 1024.0))
+                SlotToast.makeText(this, "Backup saved (${res.files} files, $mb MB)", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                SlotToast.makeText(this, "Export failed: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+internal fun MainActivity.handleBackupImportResult(uri: Uri) {
+    SlotToast.makeText(this, "Restoring backup…", Toast.LENGTH_SHORT).show()
+    organizerWorker.execute {
+        val result = runCatching {
+            contentResolver.openInputStream(uri)?.use { inp ->
+                BackupZipManager.importBackupZip(this, inp)
+            } ?: error("Cannot open backup file")
+        }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            result.onSuccess { res ->
+                ConsoleTheme.syncTheme(this)
+                ConsoleTheme.syncScale(this)
+                consoleShell?.applyTheme()
+                consoleShell?.applyDisplayScale()
+                consoleShell?.refreshState()
+                syncNativeUserPrefs()
+                SlotToast.makeText(this, "Restored ${res.files} files cleanly", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                SlotToast.makeText(this, "Restore failed: ${err.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+internal fun MainActivity.showHardwareReportDialog() {
+    runCatching {
+        val report = HardwareCapabilities.detect(this)
+        val dialog = SlotModalDialog(this, "HARDWARE REPORT", report.formatFullReport())
+        dialog.addButton("Close") { dialog.dismiss() }
+        dialog.show()
+    }
+}
+
+internal fun MainActivity.showCreateCollectionDialog(onDone: () -> Unit) {
+    runCatching {
+        val dialog = SlotModalDialog(this, "NEW COLLECTION", "Type a custom name or pick a starter list:")
+        val input = dialog.addInput("Collection Name", "e.g. Kids Picks")
+        dialog.addButton("Create Typed") {
+            val typed = input.text?.toString().orEmpty().trim()
+            if (CollectionsStore.create(filesDir, typed)) {
+                SlotToast.makeText(this, "Created \"$typed\"", Toast.LENGTH_SHORT).show()
+                onDone()
+                dialog.dismiss()
+            } else {
+                SlotToast.makeText(this, "Enter a unique name", Toast.LENGTH_SHORT).show()
+            }
+        }
+        for (starter in CollectionsStore.STARTER_NAMES) {
+            dialog.addButton("+ $starter") {
+                if (CollectionsStore.create(filesDir, starter)) {
+                    SlotToast.makeText(this, "Created \"$starter\"", Toast.LENGTH_SHORT).show()
+                    onDone()
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.addButton("Cancel") { dialog.dismiss() }
+        dialog.show()
+    }
+}
+
+internal fun MainActivity.showManageCollectionsDialog(uri: String, title: String, onDone: () -> Unit) {
+    runCatching {
+        val all = CollectionsStore.loadAll(filesDir)
+        if (all.isEmpty()) {
+            val dialog = SlotModalDialog(
+                this,
+                "COLLECTIONS",
+                "No collections yet. Create a starter list for \"$title\"?",
+            )
+            for (starter in CollectionsStore.STARTER_NAMES) {
+                dialog.addButton("Add to $starter") {
+                    CollectionsStore.create(filesDir, starter)
+                    CollectionsStore.toggleGame(filesDir, starter, uri)
+                    SlotToast.makeText(this, "Added to $starter", Toast.LENGTH_SHORT).show()
+                    onDone()
+                    dialog.dismiss()
+                }
+            }
+            dialog.addButton("Cancel") { dialog.dismiss() }
+            dialog.show()
+            return
+        }
+        val dialog = SlotModalDialog(this, "COLLECTIONS", "Toggle collections for \"$title\":")
+        for ((name, items) in all) {
+            val inside = CollectionsStore.contains(items, uri)
+            dialog.addButton(if (inside) "✓ $name" else "+ $name") {
+                val added = CollectionsStore.toggleGame(filesDir, name, uri)
+                SlotToast.makeText(
+                    this,
+                    if (added) "Added to $name" else "Removed from $name",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDone()
+                dialog.dismiss()
+            }
+        }
+        dialog.addButton("Done") { dialog.dismiss() }
+        dialog.show()
+    }
+}
+
+internal fun MainActivity.cancelSleepTimerCallbacks() {
+    sleepWarn5Run?.let { uiHandler.removeCallbacks(it) }; sleepWarn5Run = null
+    sleepWarn1Run?.let { uiHandler.removeCallbacks(it) }; sleepWarn1Run = null
+    sleepFireRun?.let { uiHandler.removeCallbacks(it) }; sleepFireRun = null
+}
+
+internal fun MainActivity.rescheduleSleepTimer() {
+    cancelSleepTimerCallbacks()
+    val mins = ConsoleStore.sleepTimerMinutes(this)
+    if (mins <= 0 || !glGameSessionActive) {
+        sleepDeadlineMs = 0L
+        return
+    }
+    val totalMs = mins * 60_000L
+    sleepDeadlineMs = android.os.SystemClock.elapsedRealtime() + totalMs
+    if (mins > 5) {
+        sleepWarn5Run = Runnable {
+            if (!isDestroyed && glGameSessionActive) {
+                SlotToast.makeText(this, "Sleep Timer: 5 minutes remaining", Toast.LENGTH_LONG).show()
+            }
+        }.also { uiHandler.postDelayed(it, totalMs - 5 * 60_000L) }
+    }
+    if (mins > 1) {
+        sleepWarn1Run = Runnable {
+            if (!isDestroyed && glGameSessionActive) {
+                SlotToast.makeText(this, "Sleep Timer: 1 minute left — saving soon", Toast.LENGTH_LONG).show()
+            }
+        }.also { uiHandler.postDelayed(it, totalMs - 60_000L) }
+    }
+    sleepFireRun = Runnable {
+        if (!isDestroyed && glGameSessionActive) {
+            sleepDeadlineMs = 0L
+            val lock = ConsoleStore.isSleepTimerLock(this)
+            goHomeFromChord()
+            if (lock) {
+                runCatching {
+                    val dialog = SlotModalDialog(
+                        this,
+                        "SLEEP TIMER",
+                        "Time is up! Your game has been saved safely.\n\nGreat session — see you next time!",
+                    )
+                    dialog.addButton("Parent Unlock") { dialog.dismiss() }
+                    dialog.show()
+                }
+            } else {
+                SlotToast.makeText(this, "Sleep Timer finished — game saved", Toast.LENGTH_LONG).show()
+            }
+        }
+    }.also { uiHandler.postDelayed(it, totalMs) }
+}
+
+internal fun MainActivity.currentSleepRemainingLabel(): String {
+    if (sleepDeadlineMs <= 0L) return ""
+    val remMs = sleepDeadlineMs - android.os.SystemClock.elapsedRealtime()
+    if (remMs <= 0L) return ""
+    val remMin = ((remMs + 59_999L) / 60_000L).toInt()
+    return "${remMin}m left"
+}
 
 internal fun MainActivity.cancelPendingRestart() {
     pendingRestartRun?.let { uiHandler.removeCallbacks(it) }
@@ -454,8 +728,51 @@ internal fun MainActivity.warmRomFromConsoleUi(uri: String) {
     uiHandler.postDelayed(r, 900L)
 }
 
-internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, fresh: Boolean) {
+internal fun MainActivity.launchGameFromConsoleUi(
+    entry: RomLibrary.IndexEntry,
+    fresh: Boolean,
+    bypassHwAlert: Boolean = false,
+) {
     val frame = rootFrame ?: return
+    if (entry.platform == Systems.PSP && !bypassHwAlert) {
+        val hw = HardwareCapabilities.detect(this)
+        if (hw.pspTier == HardwareCapabilities.PspTier.UNSUPPORTED) {
+            runCatching {
+                val dialog = SlotModalDialog(
+                    this,
+                    "HARDWARE ALERT",
+                    hw.pspBlockReason ?: "PSP is not supported on this device.",
+                )
+                dialog.addButton("Close") { dialog.dismiss() }
+                dialog.show()
+            }
+            return
+        }
+        val curRes = ConsoleStore.pspResScale(this)
+        val warn = hw.warningForPspRes(curRes)
+            ?: if (hw.pspTier == HardwareCapabilities.PspTier.LIMITED_1X && !ConsoleStore.isPspWarnAck(this)) hw.pspLimitWarning else null
+        if (warn != null) {
+            runCatching {
+                val dialog = SlotModalDialog(this, "HARDWARE ALERT", warn)
+                dialog.addButton("Use Safe 1× + Auto Frameskip") {
+                    ConsoleStore.setPspResScale(this, 1)
+                    ConsoleStore.setPspAutoFrameskip(this, true)
+                    ConsoleStore.setPspWarnAck(this, true)
+                    syncNativeUserPrefs()
+                    dialog.dismiss()
+                    launchGameFromConsoleUi(entry, fresh, bypassHwAlert = true)
+                }
+                dialog.addButton("Launch Anyway") {
+                    ConsoleStore.setPspWarnAck(this, true)
+                    dialog.dismiss()
+                    launchGameFromConsoleUi(entry, fresh, bypassHwAlert = true)
+                }
+                dialog.addButton("Cancel") { dialog.dismiss() }
+                dialog.show()
+            }
+            return
+        }
+    }
     cancelPendingRomWarm()
     ConsoleStore.recordRecent(filesDir, entry.uri)
     activeGameEntry = entry
@@ -464,9 +781,14 @@ internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, 
     glLaunchSerial++
     glLaunchUri = entry.uri
     glLaunchStartedAt = android.os.SystemClock.uptimeMillis()
+    activeGameStartedAtMs = android.os.SystemClock.elapsedRealtime()
     glGameSessionActive = true
     glGameHasStarted = false
     resetModernChordState()
+    syncNativeUserPrefs()
+    rescheduleSleepTimer()
+
+    val effectiveFresh = fresh || !ConsoleStore.isAutoResumeState(this)
 
     // Release home broadcast receivers & cached thumbnail bitmaps before starting core.
     consoleShell?.pauseSystemMonitors()
@@ -477,7 +799,7 @@ internal fun MainActivity.launchGameFromConsoleUi(entry: RomLibrary.IndexEntry, 
     consoleShell?.visibility = View.GONE
 
     // Queue DirectLaunch strictly before loadGameFromSaf so Input::DirectLaunch precedes GameReady/GameError.
-    nativeLaunchDirect(entry.uri, fresh)
+    nativeLaunchDirect(entry.uri, effectiveFresh)
 
     // Start staging/unzipping the ROM immediately in parallel with GL init.
     raLaunchPending = true
@@ -547,6 +869,19 @@ internal fun MainActivity.goHomeFromChord() {
 
 internal fun MainActivity.returnToConsoleUi() {
     cancelPendingRestart()
+    cancelSleepTimerCallbacks()
+    sleepDeadlineMs = 0L
+    if (activeGameStartedAtMs > 0L) {
+        val elapsedSec = ((android.os.SystemClock.elapsedRealtime() - activeGameStartedAtMs) / 1000L)
+        val uri = activeGameEntry?.uri ?: glLaunchUri
+        activeGameStartedAtMs = 0L
+        if (!uri.isNullOrBlank() && elapsedSec >= 2L) {
+            organizerWorker.execute {
+                PlaytimeStore.recordSession(filesDir, uri, elapsedSec)
+            }
+        }
+    }
+    nativeAnalog(0, 0, 0, 0)
     drainPendingSaveFlush()
     hideInGameMenu()
     inGameKeyMapper?.let { rootFrame?.removeView(it) }
@@ -594,6 +929,7 @@ internal fun MainActivity.showInGameMenu() {
         context = this,
         gameTitle = activeGameTitle,
         platform = activeGamePlatform,
+        sleepTimerLabel = currentSleepRemainingLabel(),
         onResume = { hideInGameMenu() },
         onRestartGame = if (restartEntry != null) {
             {
@@ -833,6 +1169,21 @@ internal fun MainActivity.handleModernKey(keyCode: Int, event: KeyEvent, pressed
 /** Route analog MotionEvent axes (hat D-pad, sticks, L2/R2/Brake/Gas) via ConsoleKeyEngine. */
 internal fun MainActivity.handleModernMotion(event: MotionEvent): Boolean {
     if (!modernUiActive || event.action != MotionEvent.ACTION_MOVE) return false
+    val isPsp = activeGamePlatform == Systems.PSP
+    if (glGameSessionActive && inGameMenu == null && inGameKeyMapper == null) {
+        val dz = ConsoleStore.analogDeadzoneFloat(this)
+        fun scaleAxis(raw: Float): Int {
+            val mag = kotlin.math.abs(raw)
+            if (mag < dz) return 0
+            val norm = ((mag - dz) / (1f - dz)).coerceIn(0f, 1f)
+            return (kotlin.math.sign(raw) * norm * 32767f).toInt()
+        }
+        val lx = scaleAxis(event.getAxisValue(MotionEvent.AXIS_X))
+        val ly = scaleAxis(event.getAxisValue(MotionEvent.AXIS_Y))
+        val rx = scaleAxis(event.getAxisValue(MotionEvent.AXIS_Z))
+        val ry = scaleAxis(event.getAxisValue(MotionEvent.AXIS_RZ))
+        nativeAnalog(lx, ly, rx, ry)
+    }
     val edges = keyEngine.extractAxisEdges(event)
     if (edges.isEmpty()) return false
 
@@ -879,10 +1230,13 @@ internal fun MainActivity.handleModernMotion(event: MotionEvent): Boolean {
 
     // In-game analog trigger/hat/stick remapping
     if (glGameSessionActive) {
+        val stickToDpad = !isPsp && ConsoleStore.isLeftStickDpadIn2d(this)
         for ((axisTrigger, down) in edges) {
+            val isLeftStick = axisTrigger.axis in setOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y)
+            if (isLeftStick && !stickToDpad) continue
             val mapped = keyEngine.remapForPlatform(activeGamePlatform, axisTrigger, 0)
             if (mapped != 0) {
-                sendKey(event, mapped, down, stick = axisTrigger.axis in setOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y))
+                sendKey(event, mapped, down, stick = isLeftStick)
             }
         }
         return true

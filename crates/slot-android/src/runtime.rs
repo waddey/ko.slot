@@ -181,6 +181,17 @@ pub(crate) static ANDROID_LOW_RAM: AtomicBool = AtomicBool::new(false);
 /// Packed low-RAM/compact-label/extra-keys bitfield read by Kotlin:
 /// bits 0..=1 tier (0/1/2), bit 2 compact labels, bits 3..=4 extra keys mode.
 pub(crate) static LOW_RAM_OPTIONS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// PSP & user emulation preferences synced from Kotlin Settings.
+pub(crate) static PSP_RES_SCALE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+pub(crate) static PSP_FRAMESKIP: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub(crate) static PSP_AUTO_FRAMESKIP: AtomicBool = AtomicBool::new(false);
+pub(crate) static PSP_CONFIRM_CIRCLE: AtomicBool = AtomicBool::new(false);
+pub(crate) static USER_SHOW_FPS: AtomicBool = AtomicBool::new(false);
+pub(crate) static USER_FF_SPEED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub(crate) static ANALOG_LEFT_X: std::sync::atomic::AtomicI16 = std::sync::atomic::AtomicI16::new(0);
+pub(crate) static ANALOG_LEFT_Y: std::sync::atomic::AtomicI16 = std::sync::atomic::AtomicI16::new(0);
+pub(crate) static ANALOG_RIGHT_X: std::sync::atomic::AtomicI16 = std::sync::atomic::AtomicI16::new(0);
+pub(crate) static ANALOG_RIGHT_Y: std::sync::atomic::AtomicI16 = std::sync::atomic::AtomicI16::new(0);
 
 /// Total physical RAM in KiB read once from /proc/meminfo.
 pub(crate) fn device_ram_kb() -> Option<u64> {
@@ -947,18 +958,18 @@ const MENU_TEXT: [&str; 208] = [
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
-const SYSTEM_ORDER: [Platform; 16] = crate::organizer::DEFAULT_SYSTEMS;
+const SYSTEM_ORDER: [Platform; 17] = crate::organizer::DEFAULT_SYSTEMS;
 /// Each system's page title, in SYSTEM_ORDER.
-const SYSTEM_TITLES: [usize; 16] = {
-    let mut titles = [0; 16];
+const SYSTEM_TITLES: [usize; 17] = {
+    let mut titles = [0; 17];
     let mut i = 0;
-    while i < 16 {
+    while i < 17 {
         titles[i] = match SYSTEM_ORDER[i] {
             Platform::Gba => 91, Platform::Gbc => 92, Platform::Gb => 93,
             Platform::Nes => 121, Platform::Snes => 122, Platform::Md => 123,
             Platform::Sms => 157, Platform::Gg => 158, Platform::Ngp => 159, Platform::Ws => 160,
             Platform::Lynx => 161, Platform::Pokemini => 162, Platform::Pico8 => 180,
-            Platform::NeoGeo => 182, Platform::Pce => 183, Platform::Android => 194,
+            Platform::NeoGeo => 182, Platform::Pce => 183, Platform::Psp => 194, Platform::Android => 194,
         };
         i += 1;
     }
@@ -3438,10 +3449,12 @@ impl Engine {
                 }
                 // RA CLOCK commits strictly one frame per callback: two-frame
                 // catch-up measured worse motion and controls on the KONKR.
+                let ff_user = USER_FF_SPEED.load(Ordering::Acquire);
+                let ff_effective = if ff_user > 0 { ff_user } else { live.ff_speed };
                 let frame_limit = if ra_display_clocked || mgba_cable_pacing || home_netplay_pacing { 2 }
                     else if ff_max { FF_MAX_FRAMES }
-                    else if ff_clocked { usize::from(live.ff_speed) }
-                    else if fast { usize::from(live.ff_speed) + 1 }
+                    else if ff_clocked { usize::from(ff_effective) }
+                    else if fast { usize::from(ff_effective) + 1 }
                     else if ra_clock { crate::ra_sync::ra_clock_frame_limit(display_hz, session.fps) }
                     else { 4 };
                 // A13.1: revert the experimental second-frame budget.
@@ -3453,8 +3466,14 @@ impl Engine {
                     // the remote frame has not arrived. NEVER invent a solo
                     // frame or perform speculative Run-Ahead on a held link.
                     session.set_port2(self.buttons2);
+                    session.set_analog(
+                        ANALOG_LEFT_X.load(Ordering::Acquire),
+                        ANALOG_LEFT_Y.load(Ordering::Acquire),
+                        ANALOG_RIGHT_X.load(Ordering::Acquire),
+                        ANALOG_RIGHT_Y.load(Ordering::Acquire),
+                    );
                     let advanced = session.advance(self.buttons, live.turbo,
-                        live.rewind && !session.linked());
+                        live.rewind && !session.linked() && session.core_kind() != Core::Ppsspp);
                     let timing = session.last_step_timings();
                     frame_phases.core_us = frame_phases.core_us
                         .saturating_add(timing.core_us);
@@ -3613,7 +3632,11 @@ impl Engine {
                     if self.select_tap_frames == 0 { self.buttons &= !ButtonMask::SELECT; }
                 }
                 let upload_started = Instant::now();
-                if session.frame_size() == (slot_retro::GBA_W, slot_retro::GBA_H)
+                if let Some(hw) = session.hw_texture() {
+                    self.gpu.set_hw_game(Some(hw));
+                    self.gpu.set_game_fit(video_mode::home_fit(
+                        cart_platform, self.video_mode, 16.0 / 9.0, hw.1, false));
+                } else if session.frame_size() == (slot_retro::GBA_W, slot_retro::GBA_H)
                     && session.display_aspect() <= 0.0 {
                     self.gpu.upload_game(session.frame());
                 } else {
@@ -4317,14 +4340,14 @@ fn core_has_multiplayer(core: Core) -> bool {
 /// Beetle PCE (SuperGrafx) offers none.
 fn cheats_offered(platform: Platform) -> bool {
     !matches!(platform, Platform::Ngp | Platform::Lynx | Platform::Pokemini | Platform::Pico8
-        | Platform::NeoGeo)
+        | Platform::NeoGeo | Platform::Psp)
 }
 /// Cheats for this game's core: its system's, but none with Beetle PCE
 /// (retro_cheat_set does nothing), and on the Neo Geo only FinalBurn Neo's
 /// own (Geolith has none).
 fn core_cheats_offered(platform: Platform, core: Core) -> bool {
     match core {
-        Core::BeetlePce => false,
+        Core::BeetlePce | Core::Ppsspp => false,
         Core::FbNeo => true,
         _ => cheats_offered(platform),
     }

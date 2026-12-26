@@ -51,12 +51,22 @@ internal class ConsoleSettingsOverlay(
     private val onInstallUpdate: () -> Unit = {},
     private val onOpenRa: () -> Unit,
     private val onShowCredits: () -> Unit = {},
+    private val onExportBackup: () -> Unit = {},
+    private val onImportBackup: () -> Unit = {},
+    private val onFetchCovers: () -> Unit = {},
+    private val onResetPlaytime: () -> Unit = {},
+    private val onCreateCollection: () -> Unit = {},
+    private val onEmulationPrefsChanged: () -> Unit = {},
+    private val onSleepTimerChanged: () -> Unit = {},
+    private val activeSleepLabel: () -> String = { "" },
+    private val onShowHardwareReport: () -> Unit = {},
     private val onClose: () -> Unit,
 ) : FrameLayout(context) {
 
     private enum class Cat(val label: String, val icon: Int) {
         LIBRARY("Library", R.drawable.ic_ui_folder),
         PLATFORMS("Platforms", R.drawable.ic_ui_layers),
+        EMULATION("Emulation", R.drawable.ic_ui_play),
         CONTROLS("Controls & Keys", R.drawable.ic_ui_gamepad),
         DISPLAY("Display & UI", R.drawable.ic_ui_bolt),
         ADVANCED("Advanced", R.drawable.ic_ui_sliders),
@@ -85,7 +95,8 @@ internal class ConsoleSettingsOverlay(
     private val footer = LinearLayout(context)
     private val headerIcon: ImageView
     private val headerTitle: TextView
-    private val rail: LinearLayout
+    private val railScroll = ScrollView(context)
+    private val rail = LinearLayout(context)
     private val rightPane: LinearLayout
     private val main = Handler(Looper.getMainLooper())
     private var spaceCaptureModal: View? = null
@@ -179,16 +190,22 @@ internal class ConsoleSettingsOverlay(
 
         // 2-pane body
         val body = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        rail = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        railScroll.apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isVerticalScrollBarEnabled = false
             background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
+            addView(rail)
+        }
+        rail.apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
         }
         Cat.entries.forEachIndexed { idx, cat ->
             val v = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(context, 12), dp(context, 11), dp(context, 12), dp(context, 11))
+                setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
                 setOnClickListener {
                     activeCat = idx
                     selectedRow = 0
@@ -206,7 +223,7 @@ internal class ConsoleSettingsOverlay(
             catViews.add(v)
             rail.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(context, 4) })
         }
-        body.addView(rail, LinearLayout.LayoutParams(dp(context, 210), -1).apply { rightMargin = dp(context, 16) })
+        body.addView(railScroll, LinearLayout.LayoutParams(dp(context, 210), -1).apply { rightMargin = dp(context, 16) })
 
         rightPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -247,7 +264,7 @@ internal class ConsoleSettingsOverlay(
         headerIcon.imageTintList = android.content.res.ColorStateList.valueOf(ConsoleTheme.accent)
         headerTitle.setTextColor(ConsoleTheme.ink)
         statusNote.setTextColor(ConsoleTheme.success)
-        rail.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
+        railScroll.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
         rightPane.background = ConsoleTheme.flatBox(context, ConsoleTheme.surface, 12f, ConsoleTheme.border, 1f)
         rightHeading.setTextColor(ConsoleTheme.ink)
         rebuildRail()
@@ -305,11 +322,160 @@ internal class ConsoleSettingsOverlay(
 
         when (cat) {
             Cat.LIBRARY -> {
-                rightRows.add(SettingRow("Choose ROM Folder", "Select where your games live") { onClose(); onPickRomFolder() })
-                rightRows.add(SettingRow("Choose BIOS Folder", "Required for Neo Geo, Lynx, PICO-8") { onClose(); onPickBiosFolder() })
+                val sortOrder = ConsoleStore.sortOrder(context)
+                val rememberFocus = ConsoleStore.rememberPlatformFocus(context)
+                rightRows.add(SettingRow("Choose ROM Folder", "Select where your games live (PSP uses /psp)") { onClose(); onPickRomFolder() })
+                rightRows.add(SettingRow("Choose BIOS Folder", "Required for Neo Geo, Lynx, PICO-8 (not PSP)") { onClose(); onPickBiosFolder() })
                 rightRows.add(SettingRow("Refresh Library", "Re-scan your ROM folder now") { onClose(); onRefreshLibrary() })
+                rightRows.add(SettingRow("Fetch Missing Cover Art", "Re-run automatic box art lookup on demand", "FETCH", ConsoleTheme.accent) {
+                    onFetchCovers()
+                    note("Cover lookup started…")
+                })
+                rightRows.add(SettingRow("New Custom Collection", "Create a playlist tab (Kids Picks, RPGs, Multiplayer…)", "CREATE", ConsoleTheme.accent) {
+                    onCreateCollection()
+                })
+                rightRows.add(SettingRow(
+                    title = "Default Sort Order",
+                    subtitle = "How games are ordered across shelves",
+                    value = sortOrder.label,
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val vals = SortOrder.entries
+                    val next = vals[(vals.indexOf(sortOrder) + 1) % vals.size]
+                    ConsoleStore.setSortOrder(context, next)
+                    onUiPrefsChanged()
+                    note("Sort: ${next.label}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Remember Focus per Platform",
+                    subtitle = "Restore last selected game when switching tabs",
+                    value = if (rememberFocus) "ON" else "OFF",
+                    valueColor = if (rememberFocus) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    val next = !rememberFocus
+                    ConsoleStore.setRememberPlatformFocus(context, next)
+                    note("Focus memory: ${if (next) "ON" else "OFF"}")
+                    rebuildRight()
+                })
                 rightRows.add(SettingRow("Choose Save Folder", "Shared battery / SRAM folder") { onClose(); onPickSaveFolder() })
                 rightRows.add(SettingRow("Choose Save State Folder", "Shared state snapshots folder") { onClose(); onPickStateFolder() })
+            }
+            Cat.EMULATION -> {
+                val autoResume = ConsoleStore.isAutoResumeState(context)
+                val showFps = ConsoleStore.showFpsCounter(context)
+                val ffSpeed = ConsoleStore.fastForwardSpeed(context)
+                val pspRes = ConsoleStore.pspResScale(context)
+                val pspFs = ConsoleStore.pspFrameskip(context)
+                val pspAutoFs = ConsoleStore.pspAutoFrameskip(context)
+                val pspCircle = ConsoleStore.pspConfirmCircle(context)
+                rightRows.add(SettingRow(
+                    title = "Auto Save & Resume State",
+                    subtitle = "Resume games where you left off (off = always boot fresh)",
+                    value = if (autoResume) "ON" else "OFF",
+                    valueColor = if (autoResume) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setAutoResumeState(context, !autoResume)
+                    note("Auto resume: ${if (!autoResume) "ON" else "OFF"}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Show FPS / Perf Counter",
+                    subtitle = "Displays live emulation FPS & catch-up while playing",
+                    value = if (showFps) "ON" else "OFF",
+                    valueColor = if (showFps) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setShowFpsCounter(context, !showFps)
+                    onEmulationPrefsChanged()
+                    note("FPS counter: ${if (!showFps) "ON" else "OFF"}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Fast-Forward Speed",
+                    subtitle = "Frame limit multiplier when holding fast-forward",
+                    value = if (ffSpeed == 0) "MAX" else "${ffSpeed}×",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val steps = listOf(2, 3, 4, 6, 0)
+                    val curIdx = steps.indexOf(ffSpeed).let { if (it < 0) 0 else it }
+                    val next = steps[(curIdx + 1) % steps.size]
+                    ConsoleStore.setFastForwardSpeed(context, next)
+                    onEmulationPrefsChanged()
+                    note("Fast-forward: ${if (next == 0) "MAX" else "${next}×"}")
+                    rebuildRight()
+                })
+                val hw = fyi.slot.konkr.HardwareCapabilities.detect(context)
+                val pspSub = hw.pspBlockReason
+                    ?: "Recommended: ${hw.recommendedPspRes}× on ${hw.gpuFamily} · Zero BIOS setup"
+                val pspColor = if (hw.pspTier == fyi.slot.konkr.HardwareCapabilities.PspTier.UNSUPPORTED) {
+                    ConsoleTheme.danger
+                } else if (pspRes > hw.recommendedPspRes) {
+                    ConsoleTheme.warning
+                } else {
+                    ConsoleTheme.accent
+                }
+                rightRows.add(SettingRow(
+                    title = "PSP Internal Resolution (Beta)",
+                    subtitle = pspSub,
+                    value = if (hw.pspTier == fyi.slot.konkr.HardwareCapabilities.PspTier.UNSUPPORTED) {
+                        "UNSUPP."
+                    } else {
+                        when (pspRes) { 1 -> "1× (480×272)"; 3 -> "3× (1440×816)"; else -> "2× (960×544)" }
+                    },
+                    valueColor = pspColor,
+                ) {
+                    val warnBlock = hw.pspBlockReason
+                    if (warnBlock != null) {
+                        fyi.slot.konkr.SlotToast.makeText(context, warnBlock, android.widget.Toast.LENGTH_LONG).show()
+                        note("PSP unavailable on this hardware")
+                        return@SettingRow
+                    }
+                    val next = when (pspRes) { 1 -> 2; 2 -> 3; else -> 1 }
+                    ConsoleStore.setPspResScale(context, next)
+                    onEmulationPrefsChanged()
+                    val warning = hw.warningForPspRes(next)
+                    if (warning != null) {
+                        fyi.slot.konkr.SlotToast.makeText(context, warning, android.widget.Toast.LENGTH_LONG).show()
+                        note("Warning: ${next}× exceeds ${hw.recommendedPspRes}×")
+                    } else {
+                        note("PSP resolution: ${next}×")
+                    }
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "PSP Auto Frameskip",
+                    subtitle = "Automatically skip frames to keep PSP audio smooth",
+                    value = if (pspAutoFs) "ON" else "OFF",
+                    valueColor = if (pspAutoFs) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setPspAutoFrameskip(context, !pspAutoFs)
+                    onEmulationPrefsChanged()
+                    note("PSP auto frameskip: ${if (!pspAutoFs) "ON" else "OFF"}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "PSP Manual Frameskip",
+                    subtitle = "Skip 0, 1, or 2 frames on heavier 3D games",
+                    value = if (pspFs == 0) "OFF" else "$pspFs",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val next = (pspFs + 1) % 3
+                    ConsoleStore.setPspFrameskip(context, next)
+                    onEmulationPrefsChanged()
+                    note("PSP frameskip: ${if (next == 0) "OFF" else next.toString()}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "PSP Confirm Button",
+                    subtitle = "Choose Western (✕ Cross) or Japanese (○ Circle)",
+                    value = if (pspCircle) "○ CIRCLE" else "✕ CROSS",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    ConsoleStore.setPspConfirmCircle(context, !pspCircle)
+                    onEmulationPrefsChanged()
+                    note("PSP confirm: ${if (!pspCircle) "○ Circle" else "✕ Cross"}")
+                    rebuildRight()
+                })
             }
             Cat.PLATFORMS -> {
                 Systems.PLATFORMS.forEach { p ->
@@ -404,7 +570,52 @@ internal class ConsoleSettingsOverlay(
                 rightRows.add(SettingRow("Live Key Detector & Mapper", "Inspect every button/trigger/scanCode & remap per console", "OPEN", ConsoleTheme.accent) {
                     onOpenKeyMapper()
                 })
-                rightRows.add(SettingRow("Navigation Haptics", "Subtle click feedback on D-pad moves", if (haptics) "ON" else "OFF", if (haptics) ConsoleTheme.success else ConsoleTheme.inkMuted) {
+                val deadzone = ConsoleStore.analogDeadzonePct(context)
+                val stickDpad2d = ConsoleStore.isLeftStickDpadIn2d(context)
+                rightRows.add(SettingRow(
+                    title = "Analog Stick Deadzone",
+                    subtitle = "Center deadzone for PSP analog & stick navigation",
+                    value = "$deadzone%",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val steps = listOf(15, 20, 25, 35, 45)
+                    val idx = steps.indexOf(deadzone).let { if (it < 0) 2 else it }
+                    val next = steps[(idx + 1) % steps.size]
+                    ConsoleStore.setAnalogDeadzonePct(context, next)
+                    note("Analog deadzone: $next%")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Left Stick as D-Pad in 2D Cores",
+                    subtitle = "PSP always receives true analog input",
+                    value = if (stickDpad2d) "ON" else "OFF",
+                    valueColor = if (stickDpad2d) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setLeftStickDpadIn2d(context, !stickDpad2d)
+                    note("Stick as D-Pad (2D): ${if (!stickDpad2d) "ON" else "OFF"}")
+                    rebuildRight()
+                })
+                val hwCtrl = fyi.slot.konkr.HardwareCapabilities.detect(context)
+                rightRows.add(SettingRow(
+                    title = "Navigation Haptics",
+                    subtitle = if (hwCtrl.spec.hasVibrator) "Subtle click feedback on D-pad moves"
+                        else "No vibration motor detected on this device",
+                    value = if (!hwCtrl.spec.hasVibrator) "N/A" else if (haptics) "ON" else "OFF",
+                    valueColor = when {
+                        !hwCtrl.spec.hasVibrator -> ConsoleTheme.warning
+                        haptics -> ConsoleTheme.success
+                        else -> ConsoleTheme.inkMuted
+                    },
+                ) {
+                    if (!hwCtrl.spec.hasVibrator) {
+                        fyi.slot.konkr.SlotToast.makeText(
+                            context,
+                            "This device has no vibration motor — Haptics unavailable.",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                        note("No vibration hardware")
+                        return@SettingRow
+                    }
                     ConsoleStore.setHapticEnabled(context, !haptics)
                     note("Haptics: ${if (!haptics) "ON" else "OFF"}")
                     rebuildRight()
@@ -476,13 +687,23 @@ internal class ConsoleSettingsOverlay(
                         rebuildRight()
                     }
                 )
+                val hwDisp = fyi.slot.konkr.HardwareCapabilities.detect(context)
                 rightRows.add(
                     SettingRow(
                         title = "Show Wi-Fi Icon",
-                        subtitle = "Display Wi-Fi status in the top bar",
-                        value = if (showWifi) "ON" else "OFF",
-                        valueColor = if (showWifi) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                        subtitle = if (hwDisp.spec.hasWifi) "Display Wi-Fi status in the top bar"
+                            else "No Wi-Fi hardware detected on this device",
+                        value = if (!hwDisp.spec.hasWifi) "NO HW" else if (showWifi) "ON" else "OFF",
+                        valueColor = if (!hwDisp.spec.hasWifi) ConsoleTheme.warning else if (showWifi) ConsoleTheme.success else ConsoleTheme.inkMuted,
                     ) {
+                        if (!hwDisp.spec.hasWifi) {
+                            fyi.slot.konkr.SlotToast.makeText(
+                                context,
+                                "No Wi-Fi hardware detected on this device.",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            return@SettingRow
+                        }
                         val next = !showWifi
                         ConsoleStore.setShowWifiIcon(context, next)
                         onUiPrefsChanged()
@@ -490,13 +711,114 @@ internal class ConsoleSettingsOverlay(
                         rebuildRight()
                     }
                 )
+                val accentPreset = ConsoleStore.accentPreset(context)
+                val gridCols = ConsoleStore.gridColsOverride(context)
+                val showTitles = ConsoleStore.showCardTitles(context)
+                val ptMode = ConsoleStore.playtimeBadgeMode(context)
+                val clock24h = ConsoleStore.isClock24h(context)
+                val showLegend = ConsoleStore.showLegendBar(context)
+                rightRows.add(
+                    SettingRow(
+                        title = "Accent Color",
+                        subtitle = "Customize highlights, active icons & progress bars",
+                        value = accentPreset.label,
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val vals = AccentPreset.entries
+                        val next = vals[(vals.indexOf(accentPreset) + 1) % vals.size]
+                        ConsoleStore.setAccentPreset(context, next)
+                        ConsoleTheme.syncTheme(context)
+                        onThemeChanged()
+                        applyTheme()
+                        note("Accent: ${next.label}")
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Grid Columns",
+                        subtitle = "Auto adapts to screen width, or lock 2–6 cards per row",
+                        value = if (gridCols == 0) "AUTO" else "$gridCols COLS",
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val steps = listOf(0, 2, 3, 4, 5, 6)
+                        val next = steps[(steps.indexOf(gridCols).coerceAtLeast(0) + 1) % steps.size]
+                        ConsoleStore.setGridColsOverride(context, next)
+                        onUiPrefsChanged()
+                        note("Grid columns: ${if (next == 0) "Auto" else next.toString()}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Show Game Titles on Cards",
+                        subtitle = "Turn off for a minimalist cover-only gallery",
+                        value = if (showTitles) "ON" else "OFF",
+                        valueColor = if (showTitles) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                    ) {
+                        ConsoleStore.setShowCardTitles(context, !showTitles)
+                        onUiPrefsChanged()
+                        note("Card titles: ${if (!showTitles) "ON" else "OFF"}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Playtime Badges",
+                        subtitle = "Show total hours played & last-played date",
+                        value = ptMode.label,
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        val vals = PlaytimeBadgeMode.entries
+                        val next = vals[(vals.indexOf(ptMode) + 1) % vals.size]
+                        ConsoleStore.setPlaytimeBadgeMode(context, next)
+                        onUiPrefsChanged()
+                        note("Playtime badges: ${next.label}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Clock Format",
+                        subtitle = "Top-bar clock display style",
+                        value = if (clock24h) "24-HOUR" else "12-HOUR",
+                        valueColor = ConsoleTheme.accent,
+                    ) {
+                        ConsoleStore.setClock24h(context, !clock24h)
+                        onUiPrefsChanged()
+                        note("Clock: ${if (!clock24h) "24-hour" else "12-hour"}")
+                        rebuildRight()
+                    }
+                )
+                rightRows.add(
+                    SettingRow(
+                        title = "Show Bottom Button Hints",
+                        subtitle = "Toggle the SVG control legend bar on the home screen",
+                        value = if (showLegend) "ON" else "OFF",
+                        valueColor = if (showLegend) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                    ) {
+                        ConsoleStore.setShowLegendBar(context, !showLegend)
+                        onUiPrefsChanged()
+                        note("Button hints: ${if (!showLegend) "ON" else "OFF"}")
+                        rebuildRight()
+                    }
+                )
+                val hwBt = fyi.slot.konkr.HardwareCapabilities.detect(context)
                 rightRows.add(
                     SettingRow(
                         title = "Show Bluetooth Icon",
-                        subtitle = "Display Bluetooth status in the top bar",
-                        value = if (showBt) "ON" else "OFF",
-                        valueColor = if (showBt) ConsoleTheme.success else ConsoleTheme.inkMuted,
+                        subtitle = if (hwBt.spec.hasBluetooth) "Display Bluetooth status in the top bar"
+                            else "No Bluetooth hardware detected on this device",
+                        value = if (!hwBt.spec.hasBluetooth) "NO HW" else if (showBt) "ON" else "OFF",
+                        valueColor = if (!hwBt.spec.hasBluetooth) ConsoleTheme.warning else if (showBt) ConsoleTheme.success else ConsoleTheme.inkMuted,
                     ) {
+                        if (!hwBt.spec.hasBluetooth) {
+                            fyi.slot.konkr.SlotToast.makeText(
+                                context,
+                                "No Bluetooth hardware detected on this device.",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            return@SettingRow
+                        }
                         val next = !showBt
                         ConsoleStore.setShowBluetoothIcon(context, next)
                         onUiPrefsChanged()
@@ -507,6 +829,32 @@ internal class ConsoleSettingsOverlay(
             }
             Cat.ADVANCED -> {
                 val (ramMb, tier) = ConsoleStore.ramSummary()
+                val scanMode = ConsoleStore.duplicateScanMode(context)
+                val regionPrio = ConsoleStore.regionPriority(context)
+                rightRows.add(SettingRow(
+                    title = "Duplicate Scan Mode",
+                    subtitle = "Smart Title Match or add exact SHA-1 byte comparison",
+                    value = scanMode.label,
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val vals = fyi.slot.konkr.DuplicateRomFinder.DuplicateScanMode.entries
+                    val next = vals[(vals.indexOf(scanMode) + 1) % vals.size]
+                    ConsoleStore.setDuplicateScanMode(context, next)
+                    note("Scan mode: ${next.label}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Duplicate Region Priority",
+                    subtitle = "Which region to keep when duplicates are found",
+                    value = regionPrio.label,
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    val vals = fyi.slot.konkr.DuplicateRomFinder.RegionPriority.entries
+                    val next = vals[(vals.indexOf(regionPrio) + 1) % vals.size]
+                    ConsoleStore.setRegionPriority(context, next)
+                    note("Region priority: ${next.label}")
+                    rebuildRight()
+                })
                 rightRows.add(SettingRow(
                     title = "Remove Duplicate ROMs",
                     subtitle = "Scan & remove duplicate copies (keeps best region, favorites & saves)",
@@ -515,6 +863,32 @@ internal class ConsoleSettingsOverlay(
                 ) {
                     onRemoveDuplicateRoms()
                     note("Scanning for duplicate ROMs…")
+                })
+                rightRows.add(SettingRow(
+                    title = "Export Backup (.zip)",
+                    subtitle = "Save all Saves, Config, Collections, Playtime & Settings",
+                    value = "EXPORT",
+                    valueColor = ConsoleTheme.success,
+                ) {
+                    onClose()
+                    onExportBackup()
+                })
+                rightRows.add(SettingRow(
+                    title = "Restore Backup (.zip)",
+                    subtitle = "Import a ko.slot backup archive (zip-slip protected)",
+                    value = "IMPORT",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    onClose()
+                    onImportBackup()
+                })
+                rightRows.add(SettingRow(
+                    title = "Reset Playtime Stats",
+                    subtitle = "Clear local recorded playtime & last-played history",
+                    value = "RESET",
+                    valueColor = ConsoleTheme.danger,
+                ) {
+                    onResetPlaytime()
                 })
                 rightRows.add(SettingRow(
                     title = "Restore Hidden Games",
@@ -573,6 +947,9 @@ internal class ConsoleSettingsOverlay(
                     }
                 })
                 val kidSafe = ConsoleStore.isKidSafeMode(context)
+                val sleepMins = ConsoleStore.sleepTimerMinutes(context)
+                val sleepLock = ConsoleStore.isSleepTimerLock(context)
+                val sleepStatus = activeSleepLabel()
                 rightRows.add(SettingRow(
                     title = "Kid-Safe Mode",
                     subtitle = "Hold START (1.5s) for Settings · hides Hide Game & Core switch",
@@ -584,11 +961,45 @@ internal class ConsoleSettingsOverlay(
                     note("Kid-Safe Mode: ${if (next) "ON" else "OFF"}")
                     rebuildRight()
                 })
+                rightRows.add(SettingRow(
+                    title = "Sleep Timer (Bedtime)",
+                    subtitle = if (sleepStatus.isNotEmpty()) "Active: $sleepStatus"
+                        else "Cleanly saves & exits gameplay after chosen minutes",
+                    value = if (sleepMins == 0) "OFF" else "${sleepMins}m",
+                    valueColor = if (sleepMins > 0) ConsoleTheme.accent else ConsoleTheme.inkMuted,
+                ) {
+                    val steps = listOf(0, 15, 30, 45, 60, 90)
+                    val curIdx = steps.indexOf(sleepMins).let { if (it < 0) 0 else it }
+                    val next = steps[(curIdx + 1) % steps.size]
+                    ConsoleStore.setSleepTimerMinutes(context, next)
+                    onSleepTimerChanged()
+                    note("Sleep timer: ${if (next == 0) "OFF" else "${next}m"}")
+                    rebuildRight()
+                })
+                rightRows.add(SettingRow(
+                    title = "Bedtime Lock After Timer",
+                    subtitle = "Show lock screen when sleep timer finishes (hold confirm)",
+                    value = if (sleepLock) "LOCK" else "HOME ONLY",
+                    valueColor = if (sleepLock) ConsoleTheme.warning else ConsoleTheme.inkMuted,
+                ) {
+                    ConsoleStore.setSleepTimerLock(context, !sleepLock)
+                    note("After timer: ${if (!sleepLock) "Lock screen" else "Save & Home"}")
+                    rebuildRight()
+                })
                 rightRows.add(SettingRow("RetroAchievements", "Sign in or manage achievement notices", "OPEN", ConsoleTheme.inkSecondary) {
                     onClose()
                     onOpenRa()
                 })
                 rightRows.add(SettingRow("Shortcut", "Press START + SELECT anytime to go Home", "HOME", ConsoleTheme.inkMuted, interactive = false))
+                val hwSys = fyi.slot.konkr.HardwareCapabilities.detect(context)
+                rightRows.add(SettingRow(
+                    title = "Hardware & Compatibility",
+                    subtitle = hwSys.formatSummary(),
+                    value = "VIEW",
+                    valueColor = ConsoleTheme.accent,
+                ) {
+                    onShowHardwareReport()
+                })
                 rightRows.add(SettingRow("Version", "ko.slot — Modern Kotlin Console", "v$versionName", ConsoleTheme.inkSecondary, interactive = false))
                 rightRows.add(SettingRow("Credits & Open Source", "Baggio94 · Brandon Kowalski · Markus · Libretro · RA", "VIEW", ConsoleTheme.accent) {
                     onShowCredits()
