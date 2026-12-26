@@ -749,6 +749,10 @@ mod render {
         engine.cycle_appearance(true);
         assert_eq!(pixel(&mut engine, 700.0, 460.0), slot_ui::themes::named("original").unwrap().palette(6).unwrap().ground);
         assert!(engine.menu_ink().is_none());
+        // Flat: matte slate, white text.
+        engine.cycle_appearance(true);
+        assert_eq!(pixel(&mut engine, 700.0, 460.0), slot_ui::themes::named("flat").unwrap().palette(0).unwrap().ground);
+        assert!(engine.menu_ink().is_none());
         // Back to Dark.
         engine.cycle_appearance(true);
         assert_eq!(pixel(&mut engine, 700.0, 460.0), menu_style::menu_ground_rgb());

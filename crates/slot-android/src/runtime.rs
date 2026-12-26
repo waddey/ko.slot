@@ -170,7 +170,9 @@ enum Input {
 static INPUT: Mutex<VecDeque<Input>> = Mutex::new(VecDeque::new());
 static REQUEST: Mutex<Option<String>> = Mutex::new(None);
 /// True when the lightweight Kotlin console UI owns the home/menu surface.
-pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(true);
+/// Defaults to `true` in production builds and `false` under `#[cfg(test)]`
+/// so headless Classic GL render/menu regression tests exercise the full pipeline.
+pub(crate) static KOTLIN_UI_MODE: AtomicBool = AtomicBool::new(!cfg!(test));
 /// Settings > Systems > Android's options as MainAndroidGames reads them
 /// (settings::android_options).
 pub(crate) static ANDROID_OPTIONS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);

@@ -30,13 +30,25 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
+    fn kotlin_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                kotlin_files(&path, out);
+            } else if path.extension().is_some_and(|e| e == "kt") {
+                out.push(path);
+            }
+        }
+    }
+
     /// `Class.nativeName` for every `external fun native…` of the Kotlin
     /// classes, and for every `Java_fyi_slot_konkr_<Class>_native…` here.
     fn kotlin_externals() -> BTreeSet<String> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/fyi/slot/konkr");
+        let mut paths = Vec::new();
+        kotlin_files(&dir, &mut paths);
         let mut out = BTreeSet::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
+        for path in paths {
             let class = path.file_stem().unwrap().to_string_lossy().into_owned();
             let text = std::fs::read_to_string(&path).unwrap();
             for line in text.lines().filter(|l| l.contains("external fun ")) {
@@ -88,9 +100,10 @@ mod tests {
     #[test]
     fn no_native_function_or_rust_callback_is_internal() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/fyi/slot/konkr");
+        let mut paths = Vec::new();
+        kotlin_files(&dir, &mut paths);
         let mut wrong = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
+        for path in paths {
             let text = std::fs::read_to_string(&path).unwrap();
             for line in text.lines() {
                 let callback = line.contains("fun onNativePcmReady(");

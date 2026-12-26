@@ -58,4 +58,67 @@ class DuplicateRomFinderTest {
         val report = DuplicateRomFinder.findDuplicates(entries)
         assertEquals(0, report.totalDuplicates)
     }
+
+    @Test fun matchesPortableKeysForFavoritesRecentsAndSaves() {
+        val entries = listOf(
+            rom("content://roms/1", "Pokemon Emerald (Europe).gba", "GBA"),
+            rom("content://roms/2", "Pokemon Emerald (USA) (Rev 2) [!].gba", "GBA"),
+            rom("content://roms/3", "Golden Sun (Japan).gba", "GBA"),
+            rom("content://roms/4", "Golden Sun (USA).gba", "GBA"),
+        )
+        val keyOf: (RomLibrary.IndexEntry) -> String = { "${it.platform.lowercase()}/${it.filename.lowercase()}" }
+        val report = DuplicateRomFinder.findDuplicates(
+            entries = entries,
+            favorites = setOf("gba/pokemon emerald (europe).gba"),
+            saved = setOf("gba/golden sun (japan).gba"),
+            keyOf = keyOf,
+        )
+        assertEquals(2, report.groups.size)
+        assertEquals("content://roms/1", report.groups.first { it.normalizedTitle == "pokemon emerald" }.keep.uri)
+        assertEquals("content://roms/3", report.groups.first { it.normalizedTitle == "golden sun" }.keep.uri)
+    }
+
+    @Test fun neverRemovesAnyProtectedCopyWhenMultipleAreProtected() {
+        val entries = listOf(
+            rom("fav", "Super Metroid (Japan).sfc", "SNES"),
+            rom("rec", "Super Metroid (Europe).sfc", "SNES"),
+            rom("sav", "Super Metroid (USA).sfc", "SNES"),
+            rom("bad", "Super Metroid (USA) [b1].sfc", "SNES"),
+        )
+        val report = DuplicateRomFinder.findDuplicates(
+            entries = entries,
+            favorites = setOf("fav"),
+            recents = listOf("rec"),
+            saved = setOf("sav"),
+        )
+        assertEquals(1, report.groups.size)
+        assertEquals(listOf("bad"), report.groups[0].remove.map { it.uri })
+
+        // When every copy is protected, no deletion group is emitted at all.
+        val allProtected = DuplicateRomFinder.findDuplicates(
+            entries = entries.take(3),
+            favorites = setOf("fav"),
+            recents = listOf("rec"),
+            saved = setOf("sav"),
+        )
+        assertEquals(0, allProtected.totalDuplicates)
+        assertTrue(allProtected.groups.isEmpty())
+    }
+
+    @Test fun preservesMultiDiscHacksAndFanTranslations() {
+        val entries = listOf(
+            rom("d1", "Final Fantasy VII (USA) (Disc 1).chd", "PSX"),
+            rom("d2", "Final Fantasy VII (USA) (Disc 2).chd", "PSX"),
+            rom("s1", "Metroid (Japan) (Side A).fds", "NES"),
+            rom("s2", "Metroid (Japan) (Side B).fds", "NES"),
+            rom("orig", "Super Mario World (USA).sfc", "SNES"),
+            rom("hack", "Super Mario World (Kaizo).sfc", "SNES"),
+            rom("jp", "Mother 3 (Japan).gba", "GBA"),
+            rom("en1", "Mother 3 (English).gba", "GBA"),
+            rom("en2", "Mother 3 (Japan) [T+Eng1.2].gba", "GBA"),
+        )
+        val report = DuplicateRomFinder.findDuplicates(entries)
+        assertEquals(0, report.totalDuplicates)
+        assertTrue(report.groups.isEmpty())
+    }
 }
