@@ -217,8 +217,13 @@ mod tests {
                 let near = |p: &[u8], c: [u8; 3]| p.iter().zip(c).all(|(a, b)| a.abs_diff(b) <= 2);
                 let grounds = image.chunks_exact(4).filter(|p| near(p, ground)).count();
                 assert!(grounds > 480 * 320 / 2, "{} {}", MOSAIC_KEYS[shelf], theme.id);
-                assert!(image.chunks_exact(4).any(|p| !near(p, ground)), "{}", MOSAIC_KEYS[shelf]);
-                assert_ne!(ground, line);
+                if theme.id == "flat" {
+                    assert_eq!(ground, line, "flat theme keeps a uniform surface");
+                    assert_eq!(grounds, 480 * 320, "{} {}", MOSAIC_KEYS[shelf], theme.id);
+                } else {
+                    assert!(image.chunks_exact(4).any(|p| !near(p, ground)), "{}", MOSAIC_KEYS[shelf]);
+                    assert_ne!(ground, line);
+                }
             }
         }
     }
