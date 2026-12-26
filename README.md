@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.3.5-modern (APK)](https://img.shields.io/badge/Download-v4.3.5--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk)
+[![Download v4.3.6-modern (APK)](https://img.shields.io/badge/Download-v4.3.6--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
 ---
@@ -22,6 +22,14 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 | <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
 
 ---
+
+### Key Highlights (`v4.3.6-modern`)
+- **Safer Duplicate ROM Removal (`Settings → Advanced`)**
+  - Fixed favorite/recent matching against portable `GameKeys` names, added local `Saves/` and `States/` inspection so saved ROMs are always kept, protected every marked copy when multiple variants exist, and preserved multi-disc (`Disc 1`/`Disc 2`), multi-side (`Side A`/`Side B`), fan-translation (`[T+Eng]`, `(English)`), and ROM-hack variants.
+- **In-Game Restart & Exit Reliability**
+  - Guarded **Restart Game** against stale delayed relaunches when exiting early, routed **Exit Game** hotkeys through the full Home exit flow, and updated the Hide Game dialog path to **Settings → Advanced**.
+- **CI, Tests & Default Branch Sync**
+  - Synced `main` with `lowram`, fixed JNI bridge/Classic GL/modal-heading tests, and updated GitHub Actions release packaging for `ko-slot-<version>-arm64.apk`.
 
 ### Key Highlights (`v4.3.5-modern`)
 - **Fixed Selected Cover Not Loading on Platform Switch**
