@@ -71,6 +71,8 @@ impl Engine {
                 Ok(session) => {
                     self.link_identity = if platform == Platform::Gba {
                         crate::link::rom::identify(Path::new(local)).ok()
+                    } else if platform == Platform::Psp {
+                        None
                     } else if platform.handheld() {
                         crate::link::rom::identify_gb(Path::new(local)).ok()
                     } else {

@@ -306,7 +306,8 @@ impl Problems {
 /// Reads theme file `id` (its name without .toml), or everything wrong
 /// with it.
 pub fn parse(id: &str, text: &str) -> Result<ThemeDef, Vec<String>> {
-    let mut raw: RawTheme = toml::from_str(text).map_err(|error| vec![error.to_string()])?;
+    let clean = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut raw: RawTheme = toml::from_str(&clean).map_err(|error| vec![error.to_string()])?;
     // Themes written before the Android shelf (3.5.0) have no Android
     // entries: it takes PICO-8's, the other dark cart of slot.'s own.
     if !raw.consoles.contains_key("android") {

@@ -130,9 +130,20 @@ impl GameSession {
         }
         let root = storage.join("Saves");
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-        let id = rom.file_stem().and_then(|v| v.to_str())
+        let id_owned: String = match rom.file_stem().and_then(|v| v.to_str())
             .filter(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_hexdigit()))
-            .ok_or_else(|| "Unsafe ROM cache file name".to_owned())?;
+        {
+            Some(hex) => hex.to_owned(),
+            None if platform == Platform::Psp => {
+                let digest = ring::digest::digest(
+                    &ring::digest::SHA256,
+                    rom.to_string_lossy().as_bytes(),
+                );
+                digest.as_ref().iter().take(16).map(|b| format!("{b:02x}")).collect()
+            }
+            None => return Err("Unsafe ROM cache file name".to_owned()),
+        };
+        let id = id_owned.as_str();
         // The last eject's big state, written off the screen's thread, first
         // when it is this game's.
         await_state_writes(id);

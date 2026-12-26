@@ -1,3 +1,25 @@
+## ko.slot v4.4.0-beta2 (Pre-release — Critical Launch Crash Hotfix)
+
+### Fixes
+- **Fixed Game Launch Crash Across All Platforms (Theme TOML Corruption)**
+  - Normalized line endings in all 5 built-in theme files (`dark.toml`, `flat.toml`, `light.toml`, `oled.toml`, `original.toml`) to remove stray bare CR (`\r\r\n`) bytes inserted when `shelves.PSP` was added in `v4.4.0-beta1`. Previously this caused TOML parsing to fail on all built-in themes and crash inside `Engine::new()` on the first game launch.
+  - Hardened `themes::parse()` to normalize CRLF / bare CR line endings before parsing any theme file.
+- **Fixed PPSSPP Chip Preview Face (`board.rs`)**
+  - Removed the invalid `Core::Ppsspp => Some(HomeMould::Android)` mapping that produced a `0×0` chip texture during cold renderer initialization.
+- **Fixed Direct-Path PSP Disc Launch & Fullpath Loading**
+  - Updated `GameSession::open_internal` to derive a deterministic 16-byte hex ID from the path hash when opening direct POSIX PSP disc images (`.iso`, `.cso`, `.chd`, `.pbp`), avoiding the `"Unsafe ROM cache file name"` error.
+  - Enabled libretro `need_fullpath` streaming unconditionally for `libppsspp_libretro.so` (even for files under 64 MiB) and skipped `identify_home` on PSP images.
+- **Hardened Cold Renderer Init Across JNI**
+  - Wrapped `Engine::new()` in `std::panic::catch_unwind` inside `nativeSurfaceCreated` so unexpected renderer init failures log cleanly and return `0` instead of aborting the process.
+- **Fixed Cold-Startup `"No ROM folder selected"` Flash**
+  - Shows `"Loading library…"` while the cached library loads asynchronously when a ROM folder is already saved, clearing automatically once games load (or after a short fallback timeout).
+
+### Verification
+- Package ID: `fyi.slot.konkr` (`ko.slot`), `versionCode = 841`, `versionName = 4.4.0-beta2`, ABI: `arm64-v8a`
+- Signed with `CN=slot-lowram, O=community, C=US` (`305cbbe5b913172971838f48abc5c69dee0ac35b1cb8b34161671d94ad5765db`) for seamless upgrades from `v4.3.x` and `v4.4.0-beta1`.
+
+---
+
 ## ko.slot v4.4.0-beta1 (Pre-release — Built-in PSP Beta)
 
 ### What's New

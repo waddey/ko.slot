@@ -234,7 +234,6 @@ fn preview_mould(core: Core) -> Option<HomeMould> {
         Core::Fake08 | Core::Pico8 => Some(HomeMould::Pico8),
         Core::FbNeo | Core::Geolith => Some(HomeMould::NeoGeo),
         Core::BeetlePceFast | Core::BeetlePce => Some(HomeMould::Pce),
-        Core::Ppsspp => Some(HomeMould::Android),
         _ => None,
     }
 }

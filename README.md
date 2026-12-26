@@ -4,7 +4,7 @@
 
 **An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
 
-[![Download v4.4.0-beta1 (Beta + PSP)](https://img.shields.io/badge/Beta-v4.4.0--beta1%20(Built--in%20PSP)-A78BFA?style=for-the-badge&logo=playstationportable&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/ko-slot-4.4.0-beta1-arm64.apk)
+[![Download v4.4.0-beta2 (Beta + PSP)](https://img.shields.io/badge/Beta-v4.4.0--beta2%20(Built--in%20PSP)-A78BFA?style=for-the-badge&logo=playstationportable&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta2/ko-slot-4.4.0-beta2-arm64.apk)
 [![Download v4.3.6-modern (Stable)](https://img.shields.io/badge/Stable-v4.3.6--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
 
@@ -24,7 +24,13 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 ---
 
-### What's New in `v4.4.0-beta1` (Beta + Built-in PSP)
+### What's New in `v4.4.0-beta2` (Hotfix — Beta + Built-in PSP)
+
+- **Critical Launch Crash Fix:** Fixed bare CR bytes in the built-in theme TOML files (and normalized line endings in `themes::parse()`), removed the invalid `Core::Ppsspp` `0×0` chip mapping in `board.rs`, and wrapped `Engine::new()` in `catch_unwind` inside `nativeSurfaceCreated`.
+- **Direct-Path PSP Fixes:** Allowed direct POSIX PSP disc paths (`.iso`, `.cso`, `.chd`, `.pbp`) in `GameSession::open_internal`, enabled `need_fullpath` streaming for `libppsspp_libretro.so` regardless of file size, and skipped `identify_home` on PSP.
+- **Smooth Startup Loading:** Replaced the brief `"No ROM folder selected"` flash with `"Loading library…"` while cached games load asynchronously.
+
+### Highlights from `v4.4.0-beta1` (Beta + Built-in PSP)
 
 - **Built-in PSP (Beta — Zero BIOS Setup)**
   - Bundled **`libppsspp_libretro.so`** (`arm64-v8a`) and lean **`ppsspp_assets.zip`** (fonts, `flash0`, `compat.ini`, shaders, and English strings) directly inside the APK. On first PSP launch, `ko.slot` auto-extracts assets into internal storage — **no BIOS download, no RetroArch setup, no extra files**.

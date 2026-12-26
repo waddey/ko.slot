@@ -72,16 +72,26 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSurfaceCreated(
             let state = LIBRARY.lock().unwrap_or_else(|err| err.into_inner());
             (state.version, state.entries.clone())
         };
-        match Engine::new(version, snapshot.as_deref().map(|v| v.as_slice())) {
-            Ok(engine) => {
+        let init = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            Engine::new(version, snapshot.as_deref().map(|v| v.as_slice()))
+        }));
+        match init {
+            Ok(Ok(engine)) => {
                 *holder.borrow_mut() = Some(engine);
                 LIBRARY_UPDATE_SAFE.store(true, Ordering::Release);
                 crate::game::log_launch_timing(&format!(
                     "Cold renderer ready in {}ms", started.elapsed().as_millis()));
                 1
             }
-            Err(error) => {
+            Ok(Err(error)) => {
                 crate::log_warn(&format!("OpenGL renderer initialization failed: {error}"));
+                0
+            }
+            Err(panic) => {
+                let what = panic.downcast_ref::<&str>().map(|s| s.to_string())
+                    .or_else(|| panic.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown".into());
+                crate::log_warn(&format!("OpenGL renderer initialization panicked: {what}"));
                 0
             }
         }

@@ -213,6 +213,11 @@ internal fun MainActivity.mountConsoleUi(frame: FrameLayout) {
     // Populate cached ROMs off the UI thread so startup and setup transitions stay instant.
     val saved = getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString(MainActivity.ROM_ROOT, null)
     if (saved != null) {
+        uiHandler.postDelayed({
+            if (!isDestroyed && consoleShell === shell) {
+                shell.markInitialLibraryLoaded()
+            }
+        }, 4000L)
         scanner.execute {
             runCatching {
                 val uri = Uri.parse(saved)

@@ -31,6 +31,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import fyi.slot.konkr.MainActivity
 import fyi.slot.konkr.R
 import fyi.slot.konkr.RomLibrary
 import fyi.slot.konkr.Systems
@@ -97,6 +98,9 @@ internal class ConsoleShellView(
 
     private val artCache = ConsoleArtCache(context)
     private var allRoms: List<RomLibrary.IndexEntry> = emptyList()
+    private var awaitingInitialLibrary: Boolean = context
+        .getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE)
+        .getString(MainActivity.ROM_ROOT, null) != null
     private var romsByUri: Map<String, RomLibrary.IndexEntry> = emptyMap()
     private var romsByGameKey: Map<String, RomLibrary.IndexEntry> = emptyMap()
     private var androidApps: List<DisplayItem> = emptyList()
@@ -617,7 +621,15 @@ internal class ConsoleShellView(
 
     fun currentRoms(): List<RomLibrary.IndexEntry> = allRoms
 
+    fun markInitialLibraryLoaded() {
+        if (awaitingInitialLibrary) {
+            awaitingInitialLibrary = false
+            applyFilter()
+        }
+    }
+
     fun setGames(entries: List<RomLibrary.IndexEntry>) {
+        awaitingInitialLibrary = false
         allRoms = entries.sortedBy { it.displayTitle.ifBlank { it.title }.lowercase(Locale.ROOT) }
         romsByUri = allRoms.associateBy { it.uri }
         val byKey = HashMap<String, RomLibrary.IndexEntry>(allRoms.size)
@@ -838,10 +850,16 @@ internal class ConsoleShellView(
             grid.visibility = View.GONE
             emptyBox.visibility = View.VISIBLE
             if (allRoms.isEmpty() && sec != ConsoleTheme.SECTION_APPS) {
-                emptyTitle.text = "No ROM folder selected"
-                emptySubtitle.text = "Choose your games folder to get started."
-                emptyBtn.text = "Press ${ConsoleTheme.confirmGlyphName(context)} to Choose ROM Folder"
-                emptyBtn.visibility = View.VISIBLE
+                if (awaitingInitialLibrary) {
+                    emptyTitle.text = "Loading library…"
+                    emptySubtitle.text = "Reading your games…"
+                    emptyBtn.visibility = View.GONE
+                } else {
+                    emptyTitle.text = "No ROM folder selected"
+                    emptySubtitle.text = "Choose your games folder to get started."
+                    emptyBtn.text = "Press ${ConsoleTheme.confirmGlyphName(context)} to Choose ROM Folder"
+                    emptyBtn.visibility = View.VISIBLE
+                }
             } else {
                 emptyTitle.text = if (q.isNotEmpty()) "No matches for \"$searchQuery\"" else "Nothing here yet"
                 emptySubtitle.text = if (q.isNotEmpty()) "Try clearing your search filter." else "Press L1 / R1 to switch platforms."

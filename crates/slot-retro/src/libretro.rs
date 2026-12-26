@@ -884,6 +884,7 @@ pub struct LibretroCore {
     api: Api,
     is_gpsp: bool,
     is_fbneo: bool,
+    is_ppsspp: bool,
     gpsp_audio: Option<AudioSidecar>,
     gpsp_backend: Option<GpspBackendFn>,
     gpsp_last_backend: i32,
@@ -1139,6 +1140,7 @@ impl LibretroCore {
             api,
             is_gpsp,
             is_fbneo: name == Some("libfbneo_libretro.so"),
+            is_ppsspp: name == Some("libppsspp_libretro.so"),
             gpsp_audio,
             gpsp_backend,
             gpsp_last_backend: -1,
@@ -1478,7 +1480,7 @@ impl RetroCore for LibretroCore {
         // archive into memory even for sets below 64 MiB. Other cores retain
         // their existing small-ROM data path.
         let big = std::fs::metadata(rom).is_ok_and(|m| m.len() > 64 << 20);
-        let fullpath = (self.is_fbneo || big) && self.api.get_system_info.is_some_and(|info| {
+        let fullpath = (self.is_fbneo || self.is_ppsspp || big) && self.api.get_system_info.is_some_and(|info| {
             let mut out = SystemInfo {
                 library_name: ptr::null(), library_version: ptr::null(),
                 valid_extensions: ptr::null(), need_fullpath: false, block_extract: false,
