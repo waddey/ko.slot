@@ -6,18 +6,16 @@ plugins {
 }
 
 android {
-    namespace = "fyi.slot.konkr"
+    namespace = "com.ef50.ko"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "fyi.slot.konkr"
+        applicationId = "com.ef50.ko"
         minSdk = 31
         targetSdk = 32
-        // Dedicated KONKR ARM64 build; retain the stable package and signing
-        // identity so adb install -r preserves existing data and SAF grants.
-        // 1.2.3: Frame Pacing NATIVE / RESPONSIVE.
-        versionCode = 841
-        versionName = "4.4.0-beta2"
+        // Standalone ko. ARM64 build.
+        versionCode = 1
+        versionName = "1.0.0-beta1"
         ndk { abiFilters += listOf("arm64-v8a") }
         // slot.'s ScreenScraper developer credentials for the NES, Super
         // Nintendo and Mega Drive labels, from GitHub secrets at build time

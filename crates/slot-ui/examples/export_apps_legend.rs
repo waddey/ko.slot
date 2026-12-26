@@ -102,6 +102,7 @@ fn export(destination: &std::path::Path) -> Result<(), Box<dyn std::error::Error
         ("heading-hide-games.png", heading("HIDE GAMES")),
         ("heading-collections-visibility.png", heading("COLLECTIONS & VISIBILITY")),
         ("heading-back-to-ko-slot.png", heading("BACK TO KO.SLOT")),
+        ("heading-back-to-ko.png", heading("BACK TO KO.")),
         ("heading-credits-libraries.png", heading("CREDITS & LIBRARIES")),
         ("heading-remove-duplicate-roms.png", heading("REMOVE DUPLICATE ROMS")),
         ("heading-backup-restore.png", heading("BACKUP & RESTORE")),

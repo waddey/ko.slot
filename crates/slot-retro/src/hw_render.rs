@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::ffi::HwRenderCallback;
 
 static IS_GLES3: AtomicBool = AtomicBool::new(false);
+static CURRENT_FBO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub struct HwRender {
     pub enabled: bool,
@@ -17,6 +18,7 @@ pub struct HwRender {
     pub tex: u32,
     pub depth_stencil: u32,
     pub alloc_size: (u32, u32),
+    pub pending_size: Option<(u32, u32)>,
     pub frame_valid: bool,
     pub bottom_left_origin: bool,
     pub want_depth: bool,
@@ -34,6 +36,7 @@ impl Default for HwRender {
             tex: 0,
             depth_stencil: 0,
             alloc_size: (0, 0),
+            pending_size: None,
             frame_valid: false,
             bottom_left_origin: true,
             want_depth: false,
@@ -70,13 +73,29 @@ mod gl_sys {
     pub const GL_UNSIGNED_BYTE: c_uint = 0x1401;
     pub const GL_ARRAY_BUFFER: c_uint = 0x8892;
     pub const GL_ELEMENT_ARRAY_BUFFER: c_uint = 0x8893;
+    pub const GL_UNIFORM_BUFFER: c_uint = 0x8A11;
+    pub const GL_PIXEL_PACK_BUFFER: c_uint = 0x88EB;
+    pub const GL_PIXEL_UNPACK_BUFFER: c_uint = 0x88EC;
     pub const GL_DEPTH_TEST: c_uint = 0x0B71;
     pub const GL_STENCIL_TEST: c_uint = 0x0B90;
     pub const GL_CULL_FACE: c_uint = 0x0B44;
     pub const GL_SCISSOR_TEST: c_uint = 0x0C11;
     pub const GL_DITHER: c_uint = 0x0BD0;
     pub const GL_BLEND: c_uint = 0x0BE2;
+    pub const GL_POLYGON_OFFSET_FILL: c_uint = 0x8037;
+    pub const GL_SAMPLE_ALPHA_TO_COVERAGE: c_uint = 0x809E;
+    pub const GL_SAMPLE_COVERAGE: c_uint = 0x80A0;
     pub const GL_UNPACK_ALIGNMENT: c_uint = 0x0CF5;
+    pub const GL_UNPACK_ROW_LENGTH: c_uint = 0x0CF2;
+    pub const GL_UNPACK_SKIP_ROWS: c_uint = 0x0CF3;
+    pub const GL_UNPACK_SKIP_PIXELS: c_uint = 0x0CF4;
+    pub const GL_PACK_ROW_LENGTH: c_uint = 0x0D02;
+    pub const GL_PACK_ALIGNMENT: c_uint = 0x0D05;
+    pub const GL_FUNC_ADD: c_uint = 0x8006;
+    pub const GL_SRC_ALPHA: c_uint = 0x0302;
+    pub const GL_ONE_MINUS_SRC_ALPHA: c_uint = 0x0303;
+    pub const GL_CCW: c_uint = 0x0901;
+    pub const GL_BACK: c_uint = 0x0405;
     pub const GL_COLOR_BUFFER_BIT: c_uint = 0x4000;
     pub const GL_DEPTH_BUFFER_BIT: c_uint = 0x0100;
     pub const GL_STENCIL_BUFFER_BIT: c_uint = 0x0400;
@@ -135,16 +154,28 @@ mod gl_sys {
         pub fn glClear(mask: c_uint);
         pub fn glUseProgram(program: c_uint);
         pub fn glBindVertexArray(array: c_uint);
+        pub fn glBindSampler(unit: c_uint, sampler: c_uint);
+        pub fn glVertexAttribDivisor(index: c_uint, divisor: c_uint);
+        pub fn glDisableVertexAttribArray(index: c_uint);
         pub fn glBindBuffer(target: c_uint, buffer: c_uint);
         pub fn glDisable(cap: c_uint);
         pub fn glColorMask(r: u8, g: u8, b: u8, a: u8);
         pub fn glDepthMask(flag: u8);
+        pub fn glStencilMask(mask: c_uint);
+        pub fn glBlendEquation(mode: c_uint);
+        pub fn glBlendFunc(sfactor: c_uint, dfactor: c_uint);
+        pub fn glFrontFace(mode: c_uint);
+        pub fn glCullFace(mode: c_uint);
         pub fn glActiveTexture(texture: c_uint);
         pub fn glPixelStorei(pname: c_uint, param: c_int);
     }
 }
 
 impl HwRender {
+    pub fn current_fbo() -> u32 {
+        CURRENT_FBO.load(Ordering::Acquire)
+    }
+
     /// Detect at runtime whether the active EGL context is OpenGL ES 3.x.
     pub fn detect_gles3() -> bool {
         #[cfg(target_os = "android")]
@@ -297,6 +328,7 @@ impl HwRender {
             self.fbo = fbo;
             self.tex = tex;
             self.depth_stencil = rbo;
+            CURRENT_FBO.store(fbo, Ordering::Release);
         }
         self.alloc_size = (w, h);
         true
@@ -317,9 +349,26 @@ impl HwRender {
         #[cfg(target_os = "android")]
         unsafe {
             gl_sys::glBindFramebuffer(gl_sys::GL_FRAMEBUFFER, 0);
-            // Only unbind VAOs on GLES 3.x contexts so GLES 2.0 GPUs never fault.
+            gl_sys::glBindRenderbuffer(gl_sys::GL_RENDERBUFFER, 0);
+            // Only touch GLES 3.x entrypoints when running on an ES 3.x context.
             if IS_GLES3.load(Ordering::Acquire) {
                 gl_sys::glBindVertexArray(0);
+                for u in 0..8 {
+                    gl_sys::glBindSampler(u, 0);
+                }
+                gl_sys::glBindBuffer(gl_sys::GL_UNIFORM_BUFFER, 0);
+                gl_sys::glBindBuffer(gl_sys::GL_PIXEL_UNPACK_BUFFER, 0);
+                gl_sys::glBindBuffer(gl_sys::GL_PIXEL_PACK_BUFFER, 0);
+                for a in 0..8 {
+                    gl_sys::glVertexAttribDivisor(a, 0);
+                }
+                gl_sys::glPixelStorei(gl_sys::GL_UNPACK_ROW_LENGTH, 0);
+                gl_sys::glPixelStorei(gl_sys::GL_UNPACK_SKIP_ROWS, 0);
+                gl_sys::glPixelStorei(gl_sys::GL_UNPACK_SKIP_PIXELS, 0);
+                gl_sys::glPixelStorei(gl_sys::GL_PACK_ROW_LENGTH, 0);
+            }
+            for a in 1..8 {
+                gl_sys::glDisableVertexAttribArray(a);
             }
             gl_sys::glBindBuffer(gl_sys::GL_ARRAY_BUFFER, 0);
             gl_sys::glBindBuffer(gl_sys::GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -330,10 +379,22 @@ impl HwRender {
             gl_sys::glDisable(gl_sys::GL_SCISSOR_TEST);
             gl_sys::glDisable(gl_sys::GL_DITHER);
             gl_sys::glDisable(gl_sys::GL_BLEND);
+            gl_sys::glDisable(gl_sys::GL_POLYGON_OFFSET_FILL);
+            gl_sys::glDisable(gl_sys::GL_SAMPLE_ALPHA_TO_COVERAGE);
+            gl_sys::glDisable(gl_sys::GL_SAMPLE_COVERAGE);
             gl_sys::glColorMask(1, 1, 1, 1);
             gl_sys::glDepthMask(1);
-            gl_sys::glActiveTexture(gl_sys::GL_TEXTURE0);
+            gl_sys::glStencilMask(0xFF);
+            gl_sys::glBlendEquation(gl_sys::GL_FUNC_ADD);
+            gl_sys::glBlendFunc(gl_sys::GL_SRC_ALPHA, gl_sys::GL_ONE_MINUS_SRC_ALPHA);
+            gl_sys::glFrontFace(gl_sys::GL_CCW);
+            gl_sys::glCullFace(gl_sys::GL_BACK);
+            for u in (0..4).rev() {
+                gl_sys::glActiveTexture(gl_sys::GL_TEXTURE0 + u);
+                gl_sys::glBindTexture(gl_sys::GL_TEXTURE_2D, 0);
+            }
             gl_sys::glPixelStorei(gl_sys::GL_UNPACK_ALIGNMENT, 4);
+            gl_sys::glPixelStorei(gl_sys::GL_PACK_ALIGNMENT, 4);
         }
     }
 
@@ -351,6 +412,7 @@ impl HwRender {
             gl_sys::glDeleteFramebuffers(1, &self.fbo);
             self.fbo = 0;
         }
+        CURRENT_FBO.store(0, Ordering::Release);
         self.alloc_size = (0, 0);
     }
 
@@ -364,11 +426,13 @@ impl HwRender {
         unsafe {
             self.release_gl();
         }
+        CURRENT_FBO.store(0, Ordering::Release);
         Self::restore_gl_state();
         self.enabled = false;
         self.cb = None;
         self.frame_valid = false;
         self.fbo_failed = false;
+        self.pending_size = None;
     }
 }
 

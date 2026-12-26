@@ -447,7 +447,7 @@ pub fn set_android_games(mut android: Vec<RomEntry>) -> usize {
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidGames(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetAndroidGames(
     mut env: jni::JNIEnv<'_>,
     _this: jni::objects::JObject<'_>,
     json: jni::objects::JString<'_>,
@@ -459,7 +459,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidGames(
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetLibrary(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetLibrary(
     mut env: jni::JNIEnv<'_>,
     _this: jni::objects::JObject<'_>,
     json: jni::objects::JString<'_>,
@@ -496,7 +496,7 @@ pub fn touch_library() -> bool {
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTouchLibrary(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTouchLibrary(
     _env: jni::JNIEnv<'_>,
     _this: jni::objects::JObject<'_>,
 ) -> jni::sys::jboolean {

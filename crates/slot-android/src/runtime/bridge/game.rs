@@ -2,7 +2,7 @@
 use super::*;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalReturn(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeExternalReturn(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     push(Input::ExternalReturn);
@@ -10,7 +10,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalReturn(
 
 /// The Android game slot. handed over is gone (MainAndroidGames).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidReturn(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAndroidReturn(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     push(Input::AndroidReturn);
@@ -19,7 +19,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidReturn(
 /// The Android game's last picture, before nativeAndroidReturn: RGBA rows
 /// as Android's Bitmap gives them, kept as the B,G,R,X a game's frame is.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidPicture(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAndroidPicture(
     env: JNIEnv<'_>, _activity: JObject<'_>, rgba: jni::objects::JByteArray<'_>, width: jint, height: jint,
 ) {
     let picture = android_picture(env.convert_byte_array(&rgba).ok(), width, height);
@@ -44,7 +44,7 @@ pub(in crate::runtime) fn android_picture(rgba: Option<Vec<u8>>, width: jint, he
 /// The Android game handed over starts afresh (A or the slot. button held
 /// at the insert); read once.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidFresh(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAndroidFresh(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jboolean {
     u8::from(ANDROID_FRESH.swap(false, Ordering::AcqRel))
@@ -52,7 +52,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidFresh(
 
 /// Settings > Systems > Android's options (settings::android_options).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidOptions(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAndroidOptions(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jint {
     ANDROID_OPTIONS.load(Ordering::Acquire)
@@ -60,7 +60,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAndroidOptions(
 
 /// Android's version (Build.VERSION.SDK_INT), once at the start.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidSdk(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetAndroidSdk(
     _env: *mut c_void, _activity: *mut c_void, sdk: jint,
 ) {
     ANDROID_SDK.store(u32::try_from(sdk).unwrap_or(0), Ordering::Release);
@@ -70,7 +70,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidSdk(
 /// shown on Settings > Systems > Android.
 /// `name`: the Home app's when it isn't slot. ("" none chosen).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidStatus(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetAndroidStatus(
     mut env: JNIEnv<'_>, _activity: JObject<'_>, mode: jboolean, home: jboolean, name: JString<'_>,
 ) {
     ANDROID_STATUS.store(u8::from(mode != 0) | u8::from(home != 0) << 1, Ordering::Release);
@@ -85,7 +85,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAndroidStatus(
 pub(in crate::runtime) static EXTERNAL_BEGIN: AtomicBool = AtomicBool::new(false);
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalBegin(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeExternalBegin(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     EXTERNAL_BEGIN.store(true, Ordering::Release);
@@ -93,7 +93,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalBegin(
 
 /// A ROM, BIOS or slot. folder was chosen from Library.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalClose(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeExternalClose(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     push(Input::ExternalClose);
@@ -102,7 +102,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExternalClose(
 /// Set only after Android's destination-core Save State dialogue has been
 /// answered, and consume exactly once at the matching ROM load.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetNextResumeMode(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetNextResumeMode(
     _env: *mut c_void, _this: *mut c_void, mode: jint,
 ) {
     NEXT_RESUME_MODE.store(if matches!(mode, -1..=1) {mode} else {-1},
@@ -110,7 +110,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetNextResumeMode(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollSaveFlush(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollSaveFlush(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jni::sys::jstring {
     let item=SAVE_SYNC.lock().unwrap_or_else(|e|e.into_inner()).pop_front();
@@ -121,7 +121,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollSaveFlush(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollCartSfx(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollCartSfx(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     CART_SFX.lock().unwrap_or_else(|e| e.into_inner()).pop_front().unwrap_or(0)
@@ -131,7 +131,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollCartSfx(
 /// player's own PICO-8, so it plays there, unless that is the default already.
 /// Its file name, as the library will name the game (library::game_keys).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePlayOnPico8(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePlayOnPico8(
     mut env: JNIEnv<'_>, _this: JObject<'_>, filename: JString<'_>,
 ) {
     let Ok(name) = env.get_string(&filename) else { return };
@@ -149,7 +149,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePlayOnPico8(
 /// after each frame, so the request is taken at once instead of at the
 /// next 100 ms pulse. Nothing is taken here.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLaunchWaiting(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLaunchWaiting(
     _env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jni::sys::jboolean {
     let waiting = REQUEST.lock().unwrap_or_else(|e| e.into_inner()).is_some();
@@ -204,7 +204,7 @@ mod launch_wait_tests {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollLaunchUri(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollLaunchUri(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     // The last eject's state is still being written: its save is copied on
@@ -227,7 +227,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollLaunchUri(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameReady(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeGameReady(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>, path: JString<'_>,
 ) {
     if let (Ok(uri), Ok(path)) = (env.get_string(&uri), env.get_string(&path)) {
@@ -239,7 +239,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameReady(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameError(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeGameError(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>, message: JString<'_>,
 ) {
     if let (Ok(uri), Ok(message)) = (env.get_string(&uri), env.get_string(&message)) {
@@ -251,12 +251,12 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameError(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeExitGame(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeExitGame(
     _env: *mut c_void, _this: *mut c_void,
 ) { push(Input::Exit); }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLaunchDirect(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLaunchDirect(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>, fresh: jboolean,
 ) {
     if let Ok(uri) = env.get_string(&uri) {
@@ -268,25 +268,25 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLaunchDirect(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLidCover(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLidCover(
     _env: *mut c_void, _this: *mut c_void, closed: jboolean,
 ) { push(Input::LidCover(closed != 0, false)); }
 
 /// The lid with no cover animation: the RG Rotate opened out of sleep.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLidCoverNow(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLidCoverNow(
     _env: *mut c_void, _this: *mut c_void, closed: jboolean,
 ) { push(Input::LidCover(closed != 0, true)); }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRotateSleepState(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRotateSleepState(
     _env: *mut c_void, _this: *mut c_void, state: jint,
 ) { ROTATE_SLEEP_STATE.store(state.clamp(0, 2) as u8, Ordering::Release); }
 
 /// Settings > Interface > RG Rotate: [dim after s, sleep after s (0 never),
 /// black cover with no game, animations].
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRotateDelays<'a>(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRotateDelays<'a>(
     env: JNIEnv<'a>, _this: JObject<'a>,
 ) -> jni::sys::jintArray {
     let packed = ROTATE_DELAYS.load(Ordering::Acquire);
@@ -302,24 +302,24 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRotateDelays<'a>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLidStep(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLidStep(
     _env: *mut c_void, _this: *mut c_void,
 ) { push(Input::LidStep); }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeIsPlaying(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeIsPlaying(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jboolean { PLAYING.load(Ordering::Acquire) as jboolean }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameUnpaused(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeGameUnpaused(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jboolean { GAME_UNPAUSED.load(Ordering::Acquire) as jboolean }
 
 /// The player answered a window before the game, after `ms` (beta39): the
 /// insertion's line leaves it out.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLaunchAsked(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLaunchAsked(
     _env: *mut c_void, _this: *mut c_void, ms: i64,
 ) {
     crate::frame_watch::asked(ms.max(0) as u128);

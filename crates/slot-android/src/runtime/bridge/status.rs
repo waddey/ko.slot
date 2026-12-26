@@ -4,7 +4,7 @@ use super::*;
 /// Metadata is delivered from Android through the existing render-thread queue.
 /// No JNI thread may create a texture or mutate the GL-owned Engine directly.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeUpdateStatus(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeUpdateStatus(
     mut env: JNIEnv<'_>, _this: JObject<'_>,
     status: jint, installed: JString<'_>, available: JString<'_>, automatic: jboolean,
 ) {
@@ -18,7 +18,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeUpdateStatus(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollUiAction(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollUiAction(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).pop_front().unwrap_or(0)
@@ -26,7 +26,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollUiAction(
 
 /// Android provides the local clock and device battery to the original Slot footer.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSystemStatus(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSystemStatus(
     mut env: JNIEnv<'_>, _this: JObject<'_>, clock: JString<'_>,
     percent: jint, charging: jboolean,
 ) {
@@ -49,7 +49,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSystemStatus(
 /// Today's date in Android's language, sent just before nativeSystemStatus
 /// (which bumps the revision): the closed RG Rotate's clocks show it.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSystemDate(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSystemDate(
     mut env: JNIEnv<'_>, _this: JObject<'_>, date: JString<'_>,
 ) {
     let Ok(date) = env.get_string(&date) else { return; };
@@ -58,7 +58,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSystemDate(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTryShelfToast(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTryShelfToast(
     mut env: JNIEnv<'_>, _this: JObject<'_>, text: JString<'_>, long: jboolean,
 ) -> jboolean {
     if !SHELF_TOAST_ALLOWED.load(Ordering::Acquire) { return 0; }
@@ -75,7 +75,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTryShelfToast(
 /// shows it in its own place once its page is back (within 8 s), as a
 /// collection's confirmation, never as Android's toast at the bottom.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeQueueShelfToast(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeQueueShelfToast(
     mut env: JNIEnv<'_>, _this: JObject<'_>, text: JString<'_>, long: jboolean,
 ) {
     let Ok(value) = env.get_string(&text) else { return };
@@ -88,7 +88,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeQueueShelfToast(
 // after an external dialog. Queue it explicitly instead of falling back
 // to an Android toast at the physical screen bottom.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeQueueCollectionToast(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeQueueCollectionToast(
     mut env: JNIEnv<'_>, _this: JObject<'_>, text: JString<'_>,
 ) {
     let Ok(value)=env.get_string(&text) else{return;};
@@ -98,7 +98,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeQueueCollectionToa
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollMessage(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollMessage(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     match MESSAGE.lock().unwrap_or_else(|e| e.into_inner()).take().and_then(|v| env.new_string(v).ok()) {
@@ -108,7 +108,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollMessage(
 
 /// The update's download, 0 to 100 % (About shows DOWNLOADING 42%).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeUpdateProgress(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeUpdateProgress(
     _env: *mut c_void, _this: *mut c_void, percent: i32,
 ) {
     push(Input::UpdateProgress(percent.clamp(0, 100) as u8));
@@ -118,7 +118,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeUpdateProgress(
 /// "kind<TAB>progress<TAB>words"; empty when nothing runs. Sent only when
 /// it changes.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetTaskPill(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetTaskPill(
     mut env: JNIEnv<'_>, _this: JObject<'_>, spec: JString<'_>,
 ) {
     let Ok(spec) = env.get_string(&spec) else { return };
@@ -129,26 +129,26 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetTaskPill(
 /// Wi-Fi and Bluetooth's width on the status line (canvas pixels): the task
 /// pill sits before them (Siham 2026-11-19).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetStatusIconsWidth(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetStatusIconsWidth(
     _env: *mut c_void, _this: *mut c_void, width: jint,
 ) { STATUS_ICONS_W.store(width.clamp(0, 400) as u32, Ordering::Release); }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetLowRam(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetLowRam(
     _env: JNIEnv<'_>, _this: JObject<'_>, low_ram: jboolean,
 ) {
     ANDROID_LOW_RAM.store(low_ram != 0, Ordering::Release);
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLowRamOptions(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLowRamOptions(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     LOW_RAM_OPTIONS.load(Ordering::Acquire) as jint
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetKotlinUi(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetKotlinUi(
     _env: JNIEnv<'_>, _this: JObject<'_>, enabled: jboolean,
 ) {
     KOTLIN_UI_MODE.store(enabled != 0, Ordering::Release);

@@ -5,7 +5,7 @@ use crate::runtime::apps_page::{parse_apps, straight_icon, AppIcon, APPS_COMMAND
 
 /// The launcher's apps, as JSON: [{"l": name, "p": package, "g": game}].
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppsList(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAppsList(
     mut env: JNIEnv<'_>, _activity: JObject<'_>, json: JString<'_>,
 ) {
     let Ok(json) = env.get_string(&json).map(|s| s.to_string_lossy().into_owned()) else { return };
@@ -17,7 +17,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppsList(
 /// An app's icon: Android's premultiplied RGBA rows; `stamp`, the app's
 /// last update.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppIcon(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAppIcon(
     mut env: JNIEnv<'_>, _activity: JObject<'_>, package: JString<'_>, stamp: jni::sys::jlong,
     rgba: jni::objects::JByteArray<'_>, width: jint, height: jint,
 ) {
@@ -31,7 +31,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppIcon(
 /// The stamp of the icon slot. has for `package`, or -1: Kotlin draws only
 /// the icons slot. lacks or that changed.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppIconStamp(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAppIconStamp(
     mut env: JNIEnv<'_>, _activity: JObject<'_>, package: JString<'_>,
 ) -> jni::sys::jlong {
     let Ok(package) = env.get_string(&package).map(|s| s.to_string_lossy().into_owned()) else { return -1 };
@@ -40,7 +40,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppIconStamp(
 
 /// The page's next request, or null (UI action 104).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAppsCommand(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAppsCommand(
     mut env: JNIEnv<'_>, _activity: JObject<'_>,
 ) -> jstring {
     match APPS_COMMANDS.lock().unwrap_or_else(|e| e.into_inner()).pop_front() {

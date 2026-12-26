@@ -2,7 +2,7 @@
 use super::*;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeKey(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeKey(
     _env: *mut c_void,
     _activity: *mut c_void,
     key: i32,
@@ -16,7 +16,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeKey(
 
 /// A Retroid's centre key pressed twice (Android's Home) during a game.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRetroidHome(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRetroidHome(
     _env: *mut c_void,
     _activity: *mut c_void,
 ) {
@@ -27,7 +27,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRetroidHome(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeResetInput(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeResetInput(
     _env: *mut c_void,
     _activity: *mut c_void,
 ) {
@@ -37,7 +37,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeResetInput(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRumbleStrength(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollRumbleStrength(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     if !GAME_UNPAUSED.load(Ordering::Acquire) {
@@ -52,7 +52,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRumbleStrength
 
 /// Device sensors as a mask: 1 accelerometer, 2 gyroscope, 4 light.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSensorsAvailable(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSensorsAvailable(
     _env: *mut c_void, _this: *mut c_void, mask: jint,
 ) {
     slot_retro::sensors::set_available(mask as u8);
@@ -60,7 +60,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSensorsAvailable(
 
 /// Sensors the running game switched on, in the same mask.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSensorsWanted(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSensorsWanted(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     jint::from(slot_retro::sensors::wanted())
@@ -69,7 +69,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSensorsWanted(
 /// One Android SensorEvent, raw: m/s², rad/s or lux in `x`, with its
 /// monotonic measurement timestamp (nanoseconds since boot).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSensorEvent(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSensorEvent(
     _env: *mut c_void, _this: *mut c_void, sensor: jint, x: f32, y: f32, z: f32,
     timestamp_ns: jni::sys::jlong,
 ) {
@@ -87,7 +87,7 @@ pub(super) fn push(input: Input) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSlotButtonReleased(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSlotButtonReleased(
     _env: *mut c_void, _this: *mut c_void, held: jboolean,
 ) { push(Input::SlotButtonReleased { held: held != 0 }); }
 
@@ -95,7 +95,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSlotButtonReleased
 /// decides which port it plays on and which slot. button it is. `stick`: a
 /// D-pad direction Android made from the left stick.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePadKey(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePadKey(
     _env: *mut c_void, _activity: *mut c_void,
     device: i32, key: i32, pressed: u8, stick: u8,
 ) {
@@ -106,7 +106,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePadKey(
 /// A controller key as slot.'s menus read it (Settings > Controls), for
 /// Android's own pages: Apps, slot.'s dialogs, the RetroAchievements account.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_SlotKeys_nativeMenuKey(
+pub extern "system" fn Java_com_ef50_ko_SlotKeys_nativeMenuKey(
     _env: *mut c_void, _class: *mut c_void, device: i32, key: i32,
 ) -> i32 {
     super::controls_ui::menu_key(device, key)
@@ -114,7 +114,7 @@ pub extern "system" fn Java_fyi_slot_konkr_SlotKeys_nativeMenuKey(
 
 /// Every controller connected now, as JSON: [{"id","name","fp"}].
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeControllers(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeControllers(
     mut env: JNIEnv<'_>, _this: JObject<'_>, json: JString<'_>,
 ) {
     if let Ok(value) = env.get_string(&json) {
@@ -127,7 +127,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeControllers(
 /// 2 up, 3 cancel; `x` and `y` from 0 to 1 across the view; Android's event
 /// time in milliseconds.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTouch(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTouch(
     _env: *mut c_void, _this: *mut c_void, action: i32, x: f32, y: f32, ms: i64,
 ) {
     if !(0..=3).contains(&action) || !x.is_finite() || !y.is_finite() { return; }
@@ -136,7 +136,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTouch(
 
 /// Whether the handheld has a touchscreen (beta41).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetHasTouchscreen(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetHasTouchscreen(
     _env: *mut c_void, _this: *mut c_void, has: u8,
 ) {
     HAS_TOUCHSCREEN.store(has != 0, Ordering::Release);
@@ -144,7 +144,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetHasTouchscreen(
 
 /// Two fingers on the carousel (beta17): 1 held still, 2 swiped down, 3 up.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTwoFingers(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTwoFingers(
     _env: *mut c_void, _this: *mut c_void, gesture: i32,
 ) {
     TWO_FINGERS.store(gesture.clamp(0, 5) as u8, Ordering::Release);
@@ -152,7 +152,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTwoFingers(
 
 /// Live analog stick axes (-32767..=32767) for PPSSPP and analog cores.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAnalog(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAnalog(
     _env: *mut c_void, _this: *mut c_void, lx: i32, ly: i32, rx: i32, ry: i32,
 ) {
     ANALOG_LEFT_X.store(lx.clamp(-32767, 32767) as i16, Ordering::Release);
@@ -163,7 +163,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAnalog(
 
 /// User emulation & PSP preferences synced from Kotlin Settings.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetUserPrefs(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetUserPrefs(
     _env: *mut c_void, _this: *mut c_void,
     psp_res: i32, psp_fs: i32, psp_auto_fs: u8, psp_circle: u8,
     show_fps: u8, ff_speed: i32,

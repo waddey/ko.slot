@@ -183,21 +183,21 @@ thread_local! {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeEglPresentationReset(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeEglPresentationReset(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     EGL_PROBE.with(|p| *p.borrow_mut() = Probe::new());
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeEglPresentationTick(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeEglPresentationTick(
     _env: *mut c_void, _this: *mut c_void, input_ns: i64,
 ) {
     EGL_PROBE.with(|p| p.borrow_mut().tick(input_ns));
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeEglPresentationReport(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeEglPresentationReport(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     EGL_PROBE.with(|p| {

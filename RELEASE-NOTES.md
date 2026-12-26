@@ -1,3 +1,27 @@
+## ko. v1.0.0-beta1 (Standalone Release — `com.ef50.ko` + PSP Rendering Fix)
+
+### What's New
+- **Standalone App Identity: `ko.` (`com.ef50.ko`)**
+  - Rebranded from `ko.slot` (`fyi.slot.konkr`) to standalone **`ko.`** (`com.ef50.ko`, `versionCode = 1`, `versionName = 1.0.0-beta1`).
+  - Installs cleanly as a separate app alongside legacy `ko.slot` / `slot.` installations. Its built-in updater only tracks standalone `ko-*-arm64.apk` releases.
+  - Preserves full attribution & credits to upstream foundations (Baggio94 / `slot-for-android`, Brandon Kowalski / `slot.`, Markus / `MarkusMaribu`, Libretro, and PPSSPP).
+- **Fixed PSP Black Screen & Sound-Only Rendering Bug**
+  - Fixed `libretro.h` ABI constants in `slot-retro/src/ffi.rs`: `GET_PREFERRED_HW_RENDER` (`56`), `HW_CONTEXT_OPENGLES3` (`4`), `HW_CONTEXT_OPENGLES_VERSION` (`5`), and rejected `HW_CONTEXT_VULKAN` (`6`) as OpenGL ES.
+  - Expanded GLES 3.0 / 2.0 state isolation in `hw_render.rs` after `PPSSPP`'s `retro_run()` (unbinds samplers `0..8`, vertex attrib divisors `0..8`, vertex attrib arrays `1..8`, UBO/PBO buffers, GLES3 unpack/pack row length, stencil/blend/cull/polygon-offset/alpha-to-coverage state, and texture units `0..3`) so PPSSPP never poisons `GamePass` sampling into a black screen while audio plays.
+  - Added atomic `CURRENT_FBO` and a process-wide read-only `SharedEnv` snapshot so PPSSPP's background `EmuThread` receives valid `GET_CURRENT_FRAMEBUFFER`, `GET_SYSTEM_DIRECTORY`, `GET_SAVE_DIRECTORY`, `GET_USERNAME`, and `GET_VARIABLE` responses.
+  - Added dynamic FBO resizing on `SET_SYSTEM_AV_INFO` and `video_refresh` resolution changes.
+  - Fixed `GamePass::draw()` for hardware-rendered frames to always use the guaranteed-compiled base `None/Off` shader program (regardless of LCD effect setting) and skip software-framebuffer `prepare()` passes while a HW frame is active.
+  - Replaced nonexistent `ppsspp_block_transfer_gpu` with valid core options: `ppsspp_skip_buffer_effects = "disabled"`, `ppsspp_skip_gpu_readbacks = "disabled"`, `ppsspp_software_rendering = "disabled"`, and `ppsspp_inflight_frames = "1"`.
+
+### Upgrade Note
+- Because `com.ef50.ko` is a brand-new standalone package ID, install this APK once alongside (not over) legacy `ko.slot`. Future updates arrive automatically via `ko.`'s built-in updater.
+
+### Verification
+- Package ID: `com.ef50.ko` (`ko.`), `versionCode = 1`, `versionName = 1.0.0-beta1`, ABI: `arm64-v8a`
+- Signed with `CN=slot-lowram, O=community, C=US` (`305cbbe5b913172971838f48abc5c69dee0ac35b1cb8b34161671d94ad5765db`).
+
+---
+
 ## ko.slot v4.4.0-beta2 (Pre-release — Critical Launch Crash Hotfix)
 
 ### Fixes

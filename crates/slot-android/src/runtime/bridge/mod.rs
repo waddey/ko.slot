@@ -42,9 +42,9 @@ mod tests {
     }
 
     /// `Class.nativeName` for every `external fun native…` of the Kotlin
-    /// classes, and for every `Java_fyi_slot_konkr_<Class>_native…` here.
+    /// classes, and for every `Java_com_ef50_ko_<Class>_native…` here.
     fn kotlin_externals() -> BTreeSet<String> {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/fyi/slot/konkr");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/com/ef50/ko");
         let mut paths = Vec::new();
         kotlin_files(&dir, &mut paths);
         let mut out = BTreeSet::new();
@@ -73,7 +73,7 @@ mod tests {
         let mut out = BTreeSet::new();
         for path in paths {
             let text = std::fs::read_to_string(path).unwrap();
-            for part in text.split("fn Java_fyi_slot_konkr_").skip(1) {
+            for part in text.split("fn Java_com_ef50_ko_").skip(1) {
                 let symbol: String = part.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
                 if let Some((class, name)) = symbol.split_once('_') {
                     out.insert(format!("{class}.{name}"));
@@ -99,7 +99,7 @@ mod tests {
     /// function Rust calls by name, is never internal.
     #[test]
     fn no_native_function_or_rust_callback_is_internal() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/fyi/slot/konkr");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../android/app/src/main/java/com/ef50/ko");
         let mut paths = Vec::new();
         kotlin_files(&dir, &mut paths);
         let mut wrong = Vec::new();

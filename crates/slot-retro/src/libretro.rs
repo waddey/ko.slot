@@ -230,8 +230,23 @@ unsafe extern "C" fn slot_http_get(url: *const c_char, post: *const c_char, out:
     if hook(&text(url), post.as_deref(), std::path::Path::new(&text(out))) { 0 } else { -1 }
 }
 
+struct SharedEnv {
+    system_dir: CString,
+    save_dir: CString,
+    username: CString,
+    options: std::collections::HashMap<String, CString>,
+}
+
+static SHARED_ENV: std::sync::Mutex<Option<std::sync::Arc<SharedEnv>>> =
+    std::sync::Mutex::new(None);
+
+fn with_shared_env<R>(f: impl FnOnce(&SharedEnv) -> R) -> Option<R> {
+    let env = SHARED_ENV.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    Some(f(&env))
+}
+
 unsafe extern "C" fn hw_get_current_framebuffer() -> usize {
-    with_host(|h| h.hw.fbo as usize).unwrap_or(0)
+    crate::hw_render::HwRender::current_fbo() as usize
 }
 
 unsafe extern "C" fn hw_get_proc_address(sym: *const c_char) -> *const c_void {
@@ -315,24 +330,31 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 return false;
             }
             let cb = &mut *(data as *mut HwRenderCallback);
-            match cb.context_type {
-                HW_CONTEXT_OPENGLES2 | HW_CONTEXT_OPENGLES3 | HW_CONTEXT_OPENGLES_VERSION => {
-                    cb.get_current_framebuffer = Some(hw_get_current_framebuffer);
-                    cb.get_proc_address = Some(hw_get_proc_address);
-                    let copy = *cb;
-                    with_host(|h| {
-                        h.hw.enabled = true;
-                        h.hw.want_depth = copy.depth;
-                        h.hw.want_stencil = copy.stencil;
-                        h.hw.bottom_left_origin = copy.bottom_left_origin;
-                        h.hw.cb = Some(copy);
-                        h.hw.frame_valid = false;
-                    }).is_some()
+            let gles3 = crate::hw_render::HwRender::detect_gles3();
+            let accepted = match cb.context_type {
+                HW_CONTEXT_OPENGLES2 => true,
+                HW_CONTEXT_OPENGLES3 => gles3,
+                HW_CONTEXT_OPENGLES_VERSION => {
+                    cb.version_major == 2 || (cb.version_major == 3 && gles3)
                 }
                 _ => false,
+            };
+            if !accepted {
+                return false;
             }
+            cb.get_current_framebuffer = Some(hw_get_current_framebuffer);
+            cb.get_proc_address = Some(hw_get_proc_address);
+            let copy = *cb;
+            with_host(|h| {
+                h.hw.enabled = true;
+                h.hw.want_depth = copy.depth;
+                h.hw.want_stencil = copy.stencil;
+                h.hw.bottom_left_origin = copy.bottom_left_origin;
+                h.hw.cb = Some(copy);
+                h.hw.frame_valid = false;
+            }).is_some()
         }
-        GET_PREFERRED_HW_RENDER => {
+        GET_PREFERRED_HW_RENDER | GET_PREFERRED_HW_RENDER_EXP => {
             if data.is_null() {
                 return false;
             }
@@ -348,8 +370,14 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             if data.is_null() {
                 return false;
             }
-            with_host(|h| {
+            if let Some(ok) = with_host(|h| {
                 *(data as *mut *const c_char) = h.username.as_ptr();
+                true
+            }) {
+                return ok;
+            }
+            with_shared_env(|env| {
+                *(data as *mut *const c_char) = env.username.as_ptr();
                 true
             }).unwrap_or(false)
         }
@@ -364,7 +392,7 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             if data.is_null() {
                 return false;
             }
-            with_host(|h| {
+            if let Some(ok) = with_host(|h| {
                 let dir = if cmd == GET_SYSTEM_DIRECTORY {
                     &h.system_dir
                 } else {
@@ -372,8 +400,18 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 };
                 *(data as *mut *const c_char) = dir.as_ptr();
                 true
-            })
-            .unwrap_or(false)
+            }) {
+                return ok;
+            }
+            with_shared_env(|env| {
+                let dir = if cmd == GET_SYSTEM_DIRECTORY {
+                    &env.system_dir
+                } else {
+                    &env.save_dir
+                };
+                *(data as *mut *const c_char) = dir.as_ptr();
+                true
+            }).unwrap_or(false)
         }
         SET_ROTATION => {
             if data.is_null() {
@@ -397,6 +435,9 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             with_host(|h| {
                 h.aspect = display_aspect(&av.geometry);
                 h.timing = Some((av.timing.fps, av.timing.sample_rate));
+                if h.hw.enabled && av.geometry.max_width >= 64 && av.geometry.max_height >= 64 {
+                    h.hw.pending_size = Some((av.geometry.max_width, av.geometry.max_height));
+                }
             }).is_some()
         }
         GET_VARIABLE => {
@@ -410,7 +451,7 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             let Ok(key) = std::ffi::CStr::from_ptr(var.key).to_str() else {
                 return false;
             };
-            with_host(|h| match h.options.get(key) {
+            if let Some(ok) = with_host(|h| match h.options.get(key) {
                 Some(value) => {
                     var.value = value.as_ptr();
                     true
@@ -419,8 +460,19 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                     var.value = ptr::null();
                     false
                 }
-            })
-            .unwrap_or(false)
+            }) {
+                return ok;
+            }
+            with_shared_env(|env| match env.options.get(key) {
+                Some(value) => {
+                    var.value = value.as_ptr();
+                    true
+                }
+                None => {
+                    var.value = ptr::null();
+                    false
+                }
+            }).unwrap_or(false)
         }
         GET_VARIABLE_UPDATE => {
             if data.is_null() {
@@ -657,6 +709,9 @@ unsafe extern "C" fn video_refresh(
         with_host(|h| {
             if width > 0 && height > 0 {
                 h.frame = (width, height);
+                if width >= 64 && height >= 64 && (width, height) != h.hw.alloc_size {
+                    h.hw.pending_size = Some((width, height));
+                }
             }
             h.hw.frame_valid = true;
         });
@@ -899,6 +954,8 @@ pub struct LibretroCore {
     // skip this duplicate work on stable-sized speculative snapshots.
     mgba_runahead_size_age: u16,
     host: Box<Host>,
+    shared_env: Option<std::sync::Arc<SharedEnv>>,
+    retired_envs: Vec<std::sync::Arc<SharedEnv>>,
     rom: Vec<u8>,
     rom_path: Option<CString>,
     av: AvInfo,
@@ -1007,6 +1064,22 @@ impl LibretroCore {
         };
         self.host.options.insert(key.to_string(), value);
         self.host.options_dirty = true;
+        if self.is_ppsspp {
+            self.publish_shared_env();
+        }
+    }
+
+    fn publish_shared_env(&mut self) {
+        let env = std::sync::Arc::new(SharedEnv {
+            system_dir: self.host.system_dir.clone(),
+            save_dir: self.host.save_dir.clone(),
+            username: self.host.username.clone(),
+            options: self.host.options.clone(),
+        });
+        if let Some(prev) = self.shared_env.replace(std::sync::Arc::clone(&env)) {
+            self.retired_envs.push(prev);
+        }
+        *SHARED_ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some(env);
     }
 
     pub fn options(&self) -> Vec<(String, String)> {
@@ -1104,7 +1177,7 @@ impl LibretroCore {
             port2: 0,
             analog: [[0; 2]; 2],
             hw: crate::hw_render::HwRender::default(),
-            username: CString::new("ko.slot").unwrap(),
+            username: CString::new("ko.").unwrap(),
             pointer: (0, 0, false),
             shut_down: false,
             memory: Vec::new(),
@@ -1153,6 +1226,8 @@ impl LibretroCore {
             mgba_gb_link_fault,
             mgba_runahead_size_age: 0,
             host,
+            shared_env: None,
+            retired_envs: Vec::new(),
             rom: Vec::new(),
             rom_path: None,
             av: AvInfo {
@@ -1184,6 +1259,11 @@ impl LibretroCore {
         // Release the borrowed descriptor pointers only after libretro
         // returns and Active drops its exclusive Host borrow.
         self.host.memory.clear();
+        if self.shared_env.is_some() {
+            *SHARED_ENV.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            self.shared_env = None;
+            self.retired_envs.clear();
+        }
         self.loaded = false;
     }
 }
@@ -1499,6 +1579,9 @@ impl RetroCore for LibretroCore {
             size: self.rom.len(),
             meta: ptr::null(),
         };
+        if self.is_ppsspp {
+            self.publish_shared_env();
+        }
         let ok = {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.load_game)(&info) }
@@ -1532,10 +1615,14 @@ impl RetroCore for LibretroCore {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|s| s.split_once('x'))
                 .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)));
-            let (max_w, max_h) = opt_res.unwrap_or_else(|| {
-                (av.geometry.base_width.max(480), av.geometry.base_height.max(272))
-            });
-            let (max_w, max_h) = (max_w.clamp(64, 1920), max_h.clamp(64, 1080));
+            let max_w = opt_res
+                .map_or(av.geometry.max_width, |r| r.0)
+                .max(av.geometry.base_width)
+                .clamp(64, 1920);
+            let max_h = opt_res
+                .map_or(av.geometry.max_height, |r| r.1)
+                .max(av.geometry.base_height)
+                .clamp(64, 1080);
             if !self.host.hw.ensure_fbo(max_w, max_h) {
                 return Err(CoreError::Unsupported(
                     "This GPU could not initialize a hardware framebuffer for PSP.".into(),
@@ -1635,6 +1722,9 @@ impl RetroCore for LibretroCore {
         }
         self.host.inputs = [p1.0, p2.0];
         if self.host.hw.enabled {
+            if let Some((nw, nh)) = self.host.hw.pending_size.take() {
+                self.host.hw.ensure_fbo(nw, nh);
+            }
             self.host.hw.bind_fbo();
         }
         {
@@ -1998,7 +2088,7 @@ mod tests {
             port2: 0,
             analog: [[0; 2]; 2],
             hw: crate::hw_render::HwRender::default(),
-            username: CString::new("ko.slot").unwrap(),
+            username: CString::new("ko.").unwrap(),
             pointer: (0, 0, false),
             shut_down: false,
             memory: Vec::new(),

@@ -1,18 +1,19 @@
-<p align="center"><img src=".github/resources/ko-slot-dark.png" alt="ko.slot Modern Kotlin Console — Dark Mode (1280×960)" width="100%"></p>
+<p align="center"><img src=".github/resources/ko-slot-dark.png" alt="ko. Modern Kotlin Console — Dark Mode (1280×960)" width="100%"></p>
 
-# ko.slot — Modern Kotlin Console
+# ko. — Modern Kotlin Console
 
-**An ultra-lightweight, pure-Kotlin console frontend for Android handhelds — powered by [slot. for Android](https://github.com/Baggio94/slot-for-android)'s built-in libretro cores.**
+**An ultra-lightweight, standalone pure-Kotlin console frontend for Android handhelds (`com.ef50.ko`) — with built-in libretro cores and zero-setup PSP beta.**
 
-[![Download v4.4.0-beta2 (Beta + PSP)](https://img.shields.io/badge/Beta-v4.4.0--beta2%20(Built--in%20PSP)-A78BFA?style=for-the-badge&logo=playstationportable&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta2/ko-slot-4.4.0-beta2-arm64.apk)
-[![Download v4.3.6-modern (Stable)](https://img.shields.io/badge/Stable-v4.3.6--modern%20(ko.slot)-38BDF8?style=for-the-badge&logo=kotlin&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk)
+[![Download ko. v1.0.0-beta1 (Standalone + PSP Fix)](https://img.shields.io/badge/Beta-ko.%20v1.0.0--beta1%20(com.ef50.ko)-A78BFA?style=for-the-badge&logo=playstationportable&logoColor=white)](https://github.com/waddey/ko.slot/releases/download/v1.0.0-beta1/ko-1.0.0-beta1-arm64.apk)
 [![All Releases](https://img.shields.io/badge/Releases-GitHub-161920?style=for-the-badge&logo=github&logoColor=white)](https://github.com/waddey/ko.slot/releases)
+
+> **Note:** `ko.` (`com.ef50.ko`) is a standalone app with its own package ID and built-in updater (`ko-*-arm64.apk`). It installs cleanly alongside legacy `ko.slot` (`fyi.slot.konkr`). See **Credits & Upstream Attribution** below.
 
 ---
 
-## Why `ko.slot`?
+## Why `ko.`?
 
-Originally forked from `slot. for Android` as a low-RAM build for **3 GB RAM handhelds** (such as the **Ayaneo Pocket Air Mini** — MT8185V, 1280×960, GammaOS Next Lite), **`ko.slot`** has evolved into a **pure-Kotlin Minimal Flat Dark console OS** with zero OpenGL overhead while browsing.
+**`ko.`** is a **pure-Kotlin Minimal Flat Dark console OS** built for Android handhelds (such as the **Ayaneo Pocket Air Mini** — MT8185V, 1280×960, GammaOS Next Lite) with zero OpenGL overhead while browsing.
 
 When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, zero polling loop)** — saving RAM and battery life. The native libretro engine wakes lazily *only* when you press Confirm to play a game, launching straight into the core and returning cleanly to Kotlin on exit.
 
@@ -20,15 +21,18 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Light Mode | AMOLED Black | 2-Pane Settings |
 | :---: | :---: | :---: |
-| <img src=".github/resources/ko-slot-light.png" alt="ko.slot Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko.slot AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko.slot 2-Pane Settings with live update progress" width="100%"> |
+| <img src=".github/resources/ko-slot-light.png" alt="ko. Light Mode" width="100%"> | <img src=".github/resources/ko-slot-amoled.png" alt="ko. AMOLED Black" width="100%"> | <img src=".github/resources/ko-slot-settings.png" alt="ko. 2-Pane Settings with live update progress" width="100%"> |
 
 ---
 
-### What's New in `v4.4.0-beta2` (Hotfix — Beta + Built-in PSP)
+### What's New in `ko. v1.0.0-beta1`
 
-- **Critical Launch Crash Fix:** Fixed bare CR bytes in the built-in theme TOML files (and normalized line endings in `themes::parse()`), removed the invalid `Core::Ppsspp` `0×0` chip mapping in `board.rs`, and wrapped `Engine::new()` in `catch_unwind` inside `nativeSurfaceCreated`.
-- **Direct-Path PSP Fixes:** Allowed direct POSIX PSP disc paths (`.iso`, `.cso`, `.chd`, `.pbp`) in `GameSession::open_internal`, enabled `need_fullpath` streaming for `libppsspp_libretro.so` regardless of file size, and skipped `identify_home` on PSP.
-- **Smooth Startup Loading:** Replaced the brief `"No ROM folder selected"` flash with `"Loading library…"` while cached games load asynchronously.
+- **Standalone App (`com.ef50.ko`):** App name is now **`ko.`** with package ID `com.ef50.ko`, clean standalone updater matching `ko-*-arm64.apk`, and full upstream attribution in Credits.
+- **PSP Black Screen & Sound-Only Rendering Fix:**
+  - Fixed `libretro.h` HW render ABI constants (`GET_PREFERRED_HW_RENDER = 56`, `HW_CONTEXT_OPENGLES3 = 4`, `HW_CONTEXT_OPENGLES_VERSION = 5`, rejecting Vulkan `6`).
+  - Full GLES 3.0 / 2.0 state isolation after `PPSSPP`'s `retro_run()` (samplers, divisors, attrib arrays, UBO/PBO, pixel store, blend/stencil/cull state).
+  - Thread-safe `CURRENT_FBO` and `SharedEnv` snapshot for PPSSPP's background `EmuThread`, plus dynamic FBO resizing.
+  - Guaranteed base `None/Off` shader path for HW frames in `GamePass::draw()` and valid buffered-rendering options (`ppsspp_skip_buffer_effects`, `ppsspp_skip_gpu_readbacks`, `ppsspp_software_rendering`, `ppsspp_inflight_frames`).
 
 ### Highlights from `v4.4.0-beta1` (Beta + Built-in PSP)
 
@@ -173,20 +177,12 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Release | Package | Notes |
 | --- | --- | --- |
-| **[`v4.4.0-beta1`](https://github.com/waddey/ko.slot/releases/tag/v4.4.0-beta1)** *(Beta + PSP)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/ko-slot-4.4.0-beta1-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/libslot_android.so) · [`libppsspp_libretro.so`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/libppsspp_libretro.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/SHA256SUMS.txt) | **Zero-setup built-in PSP (PPSSPP GLES3/2 HLE)**, **CPU/GPU compatibility probe & hardware alerts**, **all 8 new features** (Collections, Playtime, Sleep Timer/Lock, ZIP Backup, SHA-1 + Region Dupes, Letter HUD, Cover Fetch, Focus Memory), and **expanded 7-tab Settings**. |
-| **[`v4.3.6-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.6-modern)** *(Stable)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/SHA256SUMS.txt) | **Safer Duplicate ROM removal** (protects saves, favorites, recents & multi-disc/hacks), **guarded Restart/Exit edge cases**, and **flat-theme CI fix**. |
-| [`v4.3.5-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.5-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/ko-slot-4.3.5-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.5-modern/SHA256SUMS.txt) | **Fixes selected cover load on platform switch**, **Android-standard circular app icon**, **Remove Duplicate ROMs** in new **Settings → Advanced** tab, and **full scrollable Credits & Libraries page**. |
-| [`v4.3.4-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.4-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/ko-slot-4.3.4-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.4-modern/SHA256SUMS.txt) | **Full-Cover Ambient Stage cards** (100% uncropped covers over color-matched 2-tone gradients), **proportional filled battery icon** (with charging bolt), and **status bar visibility settings** (Battery mode, Wi-Fi & Bluetooth toggles). |
-| [`v4.3.3-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.3-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/ko-slot-4.3.3-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.3-modern/SHA256SUMS.txt) | **Removes the remaining Classic cartridge power-on flash** on SNES and all cores — instant flat-black-to-game transition. |
-| [`v4.3.2-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.2-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/ko-slot-4.3.2-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.2-modern/SHA256SUMS.txt) | **Kid-Safe Mode**, **Restart Game**, **Restore Hidden Games**, safe confirmations, **memory leak fixes** (`WeakReference`, `onTrimMemory`, executor/handler cleanup), **lower power drain** (pauses receivers/rumble/Classic tasks), real saved core display, global haptic toggle fix, and refreshed screenshots. |
-| [`v4.3.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.1-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/ko-slot-4.3.1-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.1-modern/SHA256SUMS.txt) | **Fixes Game Boy & core launch hangs**, removes the `"Loading … core"` screen (clean black transition), adds **instant escape hatch + 10s watchdog**, **`START + SELECT` always goes Home** (either order, anywhere), **live update download progress bar**, and hides update URLs. |
-| [`v4.3.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.0-modern) | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/slot-for-android-4.3.0-modern-arm64.apk) · [`libslot_android.so`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/libslot_android.so) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.0-modern/SHA256SUMS.txt) | **Dark / AMOLED Black / Light theme modes**, **brand-new `ko.slot` icon** (adaptive, monochrome, PNG mipmaps, splash), **real Android app icons** in Apps, **bulletproof keyboard auto-hide**, **universal handheld brand compatibility** (brand-neutral menus), **improved key detection & assignment** (250ms arm guard, stick-drift filter, trigger dedup, multi extra keys, live mapping history). |
-| [`v4.2.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.2.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/slot-for-android-4.2.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.2.0-modern/SHA256SUMS.txt) | Rebranded to `ko.slot`, `dispatchKeyEvent` routing, Display & Icon Scaling, Controller Profiles & PlayStation SVGs, Android 14 Home stability fixes. |
-| [`v4.1.0-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.1.0-modern) | [APK (`fyi.slot.konkr`, 93.5 MB)](https://github.com/waddey/ko.slot/releases/download/v4.1.0-modern/slot-for-android-4.1.0-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.1.0-modern/SHA256SUMS.txt) | Removed Classic Cartridge UI, fixed D-pad scrolling, 100% controller-only UX, modernized all dialogs & toasts. |
-| [`v4.0.1-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.0.1-modern) | [APK (`fyi.slot.konkr`, 93.4 MB)](https://github.com/waddey/ko.slot/releases/download/v4.0.1-modern/slot-for-android-4.0.1-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.0.1-modern/SHA256SUMS.txt) | Parallel core loading + hover ROM pre-warming, 3-tab Key Detector & Mapper, live in-app GitHub updater status. |
-| [`v3.4.0-lowram.3`](https://github.com/waddey/ko.slot/releases/tag/v3.4.0-lowram.3) *(Legacy Cartridge UI)* | [APK (`fyi.slot.konkr`, 93.2 MB)](https://github.com/waddey/ko.slot/releases/download/v3.4.0-lowram.3/slot-for-android-3.4.0-lowram.3-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v3.4.0-lowram.3/SHA256SUMS.txt) | Classic OpenGL cartridge shelf with low-RAM optimizations, Platforms checklist, automatic RAM detection, and Flat theme. |
+| **[`v1.0.0-beta1`](https://github.com/waddey/ko.slot/releases/tag/v1.0.0-beta1)** *(Standalone `ko.` + PSP Fix)* | [APK (`com.ef50.ko`)](https://github.com/waddey/ko.slot/releases/download/v1.0.0-beta1/ko-1.0.0-beta1-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v1.0.0-beta1/SHA256SUMS.txt) | **Standalone `ko.` (`com.ef50.ko`)**, **fixes PSP black screen / sound-only rendering bug** (`libretro.h` HW render ABI, GLES3 state isolation, `EmuThread` env snapshot, dynamic FBO resize, base `None/Off` shader path). |
+| [`v4.4.0-beta2`](https://github.com/waddey/ko.slot/releases/tag/v4.4.0-beta2) *(Legacy `ko.slot`)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta2/ko-slot-4.4.0-beta2-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta2/SHA256SUMS.txt) | Critical launch crash hotfix (theme TOML line endings + direct POSIX PSP paths + startup loading state). |
+| [`v4.4.0-beta1`](https://github.com/waddey/ko.slot/releases/tag/v4.4.0-beta1) *(Legacy `ko.slot`)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/ko-slot-4.4.0-beta1-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.4.0-beta1/SHA256SUMS.txt) | First beta with zero-setup bundled PSP, CPU/GPU capability alerts, all 8 QoL features, and 7-tab Settings. |
+| [`v4.3.6-modern`](https://github.com/waddey/ko.slot/releases/tag/v4.3.6-modern) *(Legacy Stable)* | [APK (`fyi.slot.konkr`)](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/ko-slot-4.3.6-modern-arm64.apk) · [`SHA256SUMS.txt`](https://github.com/waddey/ko.slot/releases/download/v4.3.6-modern/SHA256SUMS.txt) | Safer Duplicate ROM removal, guarded Restart/Exit edge cases, and flat-theme CI fix. |
 
-> **Upgrade & Signing Note:** Package ID remains `fyi.slot.konkr` and all releases are signed with the same community key (`CN=slot-lowram, O=community, C=US`), so updating online via **Settings → System → Check for Updates** preserves all saves, labels, favorites, and settings. Installing over upstream `Baggio94/slot-for-android` requires uninstalling first (back up your saves/labels).
+> **Upgrade Note:** Standalone **`ko.`** uses package ID **`com.ef50.ko`** and installs fresh alongside legacy `ko.slot` (`fyi.slot.konkr`). After installing once, future updates arrive via **Settings → System → Check for Updates** (which only tracks `ko-*-arm64.apk` releases).
 
 ---
 
@@ -213,35 +209,37 @@ When you are on the home screen, **OpenGL ES stays completely off (0 FPS idle, z
 
 | Build | Native Heap Alloc | Total PSS | Notes |
 | --- | ---: | ---: | --- |
-| Stock upstream `v3.4.0` | 550.8 MB | 578.6 MB | 2.0× density, 160-face GL LRU, 120 prefetch |
-| Low-RAM `v3.4.0-lowram.1` | 247.7 MB | 386.7 MB | 4/3× density cap, 48-face LRU |
-| Low-RAM `v3.4.0-lowram.2` | 193.5 MB | 310.4 MB | Lazy bar themes, compact labels, rewind cap |
-| Low-RAM `v3.4.0-lowram.3` | 200.1 MB | 291.8 MB | Auto RAM tiering, Platforms checklist, Flat theme |
-| **Kotlin UI (`v4.x`)** | **22.5 MB** *(−96%)* | **123.4 MB** *(−79%)* | **0 KB GLES**, **28 KB SwapPss**, pure Kotlin Views, 53 SVGs, lazy GL |
+| Legacy OpenGL shelf baseline | 550.8 MB | 578.6 MB | 2.0× density, 160-face GL LRU, 120 prefetch |
+| Low-RAM tiering pass | 200.1 MB | 291.8 MB | Auto RAM tiering, Platforms checklist, Flat theme |
+| **Pure-Kotlin UI (`ko.`)** | **22.5 MB** *(−96%)* | **123.4 MB** *(−79%)* | **0 KB GLES**, **28 KB SwapPss**, pure Kotlin Views, 53 SVGs, lazy GL |
 
 ---
 
-## Credits & Attribution
+## Credits & Upstream Attribution
 
-- **[Baggio94/slot-for-android](https://github.com/Baggio94/slot-for-android)** — Android port of slot., libretro core host, RetroAchievements integration, save sync, and tooling.
+**`ko.`** is maintained by **waddey** as a standalone pure-Kotlin console frontend with themes, UI/icon scaling, controller profiles, SVG button glyphs, universal hardware key detection/remapping, CPU/GPU capability alerts, and bundled PSP beta. Full credit to the upstream foundations that make it possible:
+
+- **[Baggio94/slot-for-android](https://github.com/Baggio94/slot-for-android)** — Android native libretro runtime, RetroAchievements integration, save sync, and tooling.
 - **[Brandon Kowalski](https://github.com/BrandonKowalski/slot)** — original **slot.** playshell.
 - **[Markus (MarkusMaribu)](https://github.com/MarkusMaribu)** — original artwork.
-- **[Libretro Team & Core Authors](https://www.libretro.com/)** — emulation cores powering `ko.slot`: mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, FinalBurn Neo, Geolith, PokeMini, Fake-08, and **PPSSPP** (Henrik Rydgård & Libretro PPSSPP).
+- **[Libretro Team & Core Authors](https://www.libretro.com/)** — emulation cores powering `ko.`: mGBA, gpSP, Gambatte, SameBoy, FCEUmm, Nestopia, Snes9x, bsnes, Genesis Plus GX, PicoDrive, Gearsystem, Beetle PCE / NGP / WonderSwan / Lynx, FinalBurn Neo, Geolith, PokeMini, Fake-08, and **PPSSPP** (Henrik Rydgård & Libretro PPSSPP).
 - **[RetroAchievements](https://retroachievements.org/) & [rcheevos](https://github.com/RetroAchievements/rcheevos)** — achievement tracking and offline badge caching.
 - **Kotlin & Android Open Source Project (AOSP)** — platform UI, input framework, and vector rendering.
-- **`ko.slot` Fork (`waddey`)** — pure-Kotlin Minimal Flat Dark frontend, UI/icon scaling, controller profile system, SVG button glyphs, universal hardware key detector/remapper, Ayaneo Space support, and low-RAM tuning.
 
 ## Build Notes
 
 ```bash
 # 1. Build native libretro host library (Rust 1.96 + NDK r27c)
-export SLOT_VERSION=4.3.3-modern
-cargo +1.96 build --locked --release --target aarch64-linux-android -p slot-android
+export SLOT_VERSION=1.0.0-beta1
+cargo +1.96 build --release --target aarch64-linux-android -p slot-android
 llvm-strip --strip-unneeded target/aarch64-linux-android/release/libslot_android.so
 
 # 2. Build & test signed Kotlin APK (JDK 17 + Gradle 8.9)
 cd android
 gradle :app:assembleRelease :app:testDebugUnitTest \
-  --tests fyi.slot.konkr.SlotUpdatePolicyTest \
-  --tests fyi.slot.konkr.ConsoleKeyEngineTest
+  --tests com.ef50.ko.ConsoleKeyEngineTest \
+  --tests com.ef50.ko.DuplicateRomFinderTest \
+  --tests com.ef50.ko.HeadingsTest \
+  --tests com.ef50.ko.PlaytimeAndCollectionsTest \
+  --tests com.ef50.ko.SlotUpdatePolicyTest
 ```

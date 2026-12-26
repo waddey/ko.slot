@@ -6,7 +6,7 @@
 
 use slot_store::{Core, Platform, SYSTEMS};
 
-const SYSTEMS_KT: &str = include_str!("../../../android/app/src/main/java/fyi/slot/konkr/Systems.kt");
+const SYSTEMS_KT: &str = include_str!("../../../android/app/src/main/java/com/ef50/ko/Systems.kt");
 const HARVEST_PY: &str = include_str!("../../../tools/home-art/harvest.py");
 
 /// The arguments of a Kotlin call, split at its top-level commas.

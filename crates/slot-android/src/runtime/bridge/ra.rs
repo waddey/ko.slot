@@ -5,7 +5,7 @@ use super::*;
 /// account. The evaluator must drain its final queued frames, atomically store
 /// all earned awards and confirm none remain only in RAM.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaFlushReady(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaFlushReady(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jboolean {
     ENGINE.with(|holder| {
@@ -24,7 +24,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaFlushReady(
 /// The service cannot be dropped until BOTH its evaluator and HTTP worker
 /// acknowledge shutdown. Pending/badge/cache files remain untouched.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaStopReady(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaStopReady(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jboolean {
     ENGINE.with(|holder| {
@@ -44,7 +44,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaStopReady(
 /// Account login or app startup: begin RA cache preparation and pending-award
 /// retries even when no GBA cartridge has been inserted.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaAccountConfigured(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaAccountConfigured(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     INPUT.lock().unwrap_or_else(|e| e.into_inner())
@@ -54,7 +54,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaAccountConfigure
 /// Full uncompressed GBA/GB/GBC ROM MD5 comes from Android SAF off the GL thread.
 /// No ROM bytes or credentials are passed via this JNI boundary.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPrefetchHash(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaPrefetchHash(
     mut env: JNIEnv<'_>, _this: JObject<'_>, hash: JString<'_>, console: jint,
 ) {
     if !slot_achievements::supported_console(console as u32) { return; }
@@ -71,7 +71,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPrefetchHash(
 /// Wake the RA HTTP worker on Android network reconnection. Do not perform
 /// any HTTP, hashing or blocking operation on this callback thread.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaNetworkAvailable(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaNetworkAvailable(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     INPUT.lock().unwrap_or_else(|e| e.into_inner())
@@ -81,7 +81,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaNetworkAvailable
 // The Activity reads RA messages on its own main thread; it must not
 // access the GL-thread-only ENGINE RefCell from Kotlin.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRaNotice(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollRaNotice(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let notice = RA_NOTICES.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
@@ -90,7 +90,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRaNotice(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRaIndicators(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollRaIndicators(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let state = RA_INDICATORS.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -99,12 +99,12 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollRaIndicators(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaSurfaceVisible(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaSurfaceVisible(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jboolean { RA_SURFACE_VISIBLE.load(Ordering::Acquire) as jboolean }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaStatus(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaStatus(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let state = RA_STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -114,7 +114,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaStatus(
 
 /// A RetroAchievements popup to draw (beta16): Android's notice as JSON.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopup(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaPopup(
     mut env: JNIEnv<'_>, _this: JObject<'_>, raw: JString<'_>,
 ) {
     let Ok(raw) = env.get_string(&raw).map(|s| s.to_string_lossy().into_owned()) else { return };
@@ -127,7 +127,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopup(
 
 /// An unlock RetroAchievements has confirmed: its mark turns to synced.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopupAck(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaPopupAck(
     _env: *mut c_void, _this: *mut c_void, id: i64,
 ) {
     super::ra_popup::RA_POPUP_IN.lock().unwrap_or_else(|e| e.into_inner())
@@ -136,7 +136,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopupAck(
 
 /// Menu > RetroAchievements' Progress and Challenges switches (beta16).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetRaIndicatorPrefs(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetRaIndicatorPrefs(
     _env: *mut c_void, _this: *mut c_void, progress: u8, challenges: u8,
 ) {
     super::ra_popup::RA_SHOW_PROGRESS.store(progress != 0, Ordering::Release);
@@ -145,7 +145,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetRaIndicatorPref
 
 /// The game is gone: its start notice leaves, unlocks stay.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopupDismissLaunch(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaPopupDismissLaunch(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     super::ra_popup::RA_POPUP_IN.lock().unwrap_or_else(|e| e.into_inner())
@@ -155,7 +155,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaPopupDismissLaun
 /// Menu > RetroAchievements' page (beta15): the account and its notices,
 /// as JSON from Android ({"user","status","launch","progress","challenges"}).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetRaPage(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetRaPage(
     mut env: JNIEnv<'_>, _this: JObject<'_>, raw: JString<'_>,
 ) {
     let Ok(raw) = env.get_string(&raw).map(|s| s.to_string_lossy().into_owned()) else { return };

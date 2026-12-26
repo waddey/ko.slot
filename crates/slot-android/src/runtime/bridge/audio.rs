@@ -3,17 +3,17 @@ use super::*;
 
 /// slot.'s own volume (#157), 0..=100 %.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeVolumePercent(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeVolumePercent(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint { VOLUME_PERCENT.load(Ordering::Acquire) }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioSpeedPermille(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAudioSpeedPermille(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint { AUDIO_SPEED_PERMILLE.load(Ordering::Acquire) }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeFastAudioSupported(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeFastAudioSupported(
     _env: *mut c_void, _this: *mut c_void, supported: jboolean,
 ) {
     FF_AUDIO_SUPPORTED.store(supported != 0, Ordering::Release);
@@ -24,7 +24,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeFastAudioSupported
 /// overflow events and discarded-old PCM shorts. The GL thread owns
 /// libretro; the Android audio thread only reads atomics.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioClockCounters(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAudioClockCounters(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jlongArray {
     let values: [i64; 2] = [
@@ -39,7 +39,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioClockCounters
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioQueuedShorts(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAudioQueuedShorts(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint {
     AUDIO.lock().unwrap_or_else(|e| e.into_inner())
@@ -48,7 +48,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioQueuedShorts(
 
 /// Frame Pacing NATIVE: the running solo game wants the swap-paced loop.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaSwapLoop(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRaSwapLoop(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jboolean { if RA_SWAP_LOOP.load(Ordering::Acquire) { 1 } else { 0 } }
 
@@ -56,7 +56,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRaSwapLoop(
 /// buffer, sampled by the audio worker before each write. Read-only for
 /// every other mode.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAudioOutputDepth(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetAudioOutputDepth(
     _env: *mut c_void, _this: *mut c_void, queued_frames: jint, capacity_frames: jint,
 ) {
     AUDIO_OUT_QUEUED_FRAMES.store(queued_frames.max(0), Ordering::Release);
@@ -64,7 +64,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetAudioOutputDept
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioSampleRate(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAudioSampleRate(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint { SAMPLE_RATE.load(Ordering::Acquire) }
 
@@ -74,7 +74,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAudioSampleRate(
 /// Returning the valid count avoids replaying the unused tail of a short read.
 /// No Vec/ShortArray allocation occurs on the normal per-chunk JNI path.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReadAudioInto(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeReadAudioInto(
     env: JNIEnv<'_>, _this: JObject<'_>, out: JShortArray<'_>,
 ) -> jint {
     let capacity = match env.get_array_length(&out) {

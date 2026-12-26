@@ -27,13 +27,17 @@ pub const SET_GEOMETRY: c_uint = 37;
 pub const GET_USERNAME: c_uint = 38;
 pub const GET_LANGUAGE: c_uint = 39;
 pub const GET_CORE_OPTIONS_VERSION: c_uint = 52;
-pub const GET_PREFERRED_HW_RENDER: c_uint = 56 | 0x10000;
+pub const GET_PREFERRED_HW_RENDER: c_uint = 56;
+pub const GET_PREFERRED_HW_RENDER_EXP: c_uint = 56 | 0x10000;
 
 pub const HW_FRAME_BUFFER_VALID: usize = usize::MAX;
 pub const HW_CONTEXT_NONE: c_uint = 0;
+pub const HW_CONTEXT_OPENGL: c_uint = 1;
 pub const HW_CONTEXT_OPENGLES2: c_uint = 2;
-pub const HW_CONTEXT_OPENGLES3: c_uint = 5;
-pub const HW_CONTEXT_OPENGLES_VERSION: c_uint = 6;
+pub const HW_CONTEXT_OPENGL_CORE: c_uint = 3;
+pub const HW_CONTEXT_OPENGLES3: c_uint = 4;
+pub const HW_CONTEXT_OPENGLES_VERSION: c_uint = 5;
+pub const HW_CONTEXT_VULKAN: c_uint = 6;
 
 #[repr(C)]
 #[derive(Clone, Copy)]

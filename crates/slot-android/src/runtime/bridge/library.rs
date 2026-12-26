@@ -2,7 +2,7 @@
 use super::*;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollCartLabelUri(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollCartLabelUri(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let uri = LABEL_PICK_REQUEST.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -11,7 +11,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollCartLabelUri(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeWallpaperTarget(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeWallpaperTarget(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let target = WALLPAPER_TARGET.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -21,7 +21,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeWallpaperTarget(
 
 /// The Screenshot hotkey's PNG, once (null when none is waiting).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTakeScreenshot(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTakeScreenshot(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jni::sys::jbyteArray {
     let png = SCREENSHOT.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -32,7 +32,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTakeScreenshot(
 /// Cart Studio's pictures for the cart it edits: the real label PNG and the
 /// logo PNG, either null when Android found none.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeStudioArt(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeStudioArt(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>,
     real: jni::objects::JByteArray<'_>, logo: jni::objects::JByteArray<'_>, kind: jint, name: JString<'_>,
 ) {
@@ -49,7 +49,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeStudioArt(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReloadCartLabel(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeReloadCartLabel(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>,
 ) {
     if let Ok(uri) = env.get_string(&uri) {
@@ -63,7 +63,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReloadCartLabel(
 /// The UI only stages library updates while the renderer is idle; the
 /// renderer itself independently enforces that invariant before rebuilding.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCanRefreshLibrary(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeCanRefreshLibrary(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jboolean {
     if LIBRARY_UPDATE_SAFE.load(Ordering::Acquire) { 1 } else { 0 }
@@ -72,7 +72,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCanRefreshLibrary(
 /// Kotlin reports a compact, predefined library status. The renderer alone
 /// owns the typography and START keycap; no Android TextView is overlaid.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetShelfStatus(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetShelfStatus(
     _env: *mut c_void, _activity: *mut c_void, status: i32,
 ) {
     let safe = if (0..SHELF_STATUS_TEXT.len() as i32).contains(&status) {
@@ -85,7 +85,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetShelfStatus(
 /// The scan's progress, at most ten times a second: carts read of how many,
 /// or carts found so far with a total of 0 while the folders are listed.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetScanProgress(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetScanProgress(
     _env: *mut c_void, _activity: *mut c_void, done: i32, total: i32,
 ) {
     INPUT.lock().unwrap_or_else(|poison| poison.into_inner())
@@ -95,7 +95,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetScanProgress(
 /// Choreographer pacing experiment: this is only a render-request policy.
 /// The underlying libretro emulation budget remains RESPONSIVE (one frame).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeWarmRomCandidate(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeWarmRomCandidate(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     WARM_ROM_URI.lock().unwrap_or_else(|e|e.into_inner())
@@ -105,7 +105,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeWarmRomCandidate(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCarouselQuiet(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeCarouselQuiet(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> u8 {
     u8::from(CAROUSEL_QUIET.load(Ordering::Acquire))
@@ -114,12 +114,12 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCarouselQuiet(
 /// Bitmask: bit0 carousel idle, bit1 Wi-Fi, bit2 Bluetooth,
 /// bit3 integrations. Never query the GL-only Engine from the UI thread.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeShelfIndicatorFlags(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeShelfIndicatorFlags(
     _env: *mut c_void, _this: *mut c_void,
 ) -> jint { SHELF_INDICATOR_FLAGS.load(Ordering::Acquire) }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCoreForUri(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeCoreForUri(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>,
 ) -> jni::sys::jstring {
     let name = env.get_string(&uri).ok()
@@ -139,7 +139,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeCoreForUri(
 /// A Neo Geo cart's .neo when its game is also a .zip set (Geolith plays
 /// it), else "": MainActivity.loadGameFromSaf.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTwinUri(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeTwinUri(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>,
 ) -> jni::sys::jstring {
     let twin = env.get_string(&uri).ok()
@@ -149,7 +149,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeTwinUri(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeOrganizerTarget(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeOrganizerTarget(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let target = ORGANIZER_TARGET.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -157,7 +157,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeOrganizerTarget(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeOrganizerRequest(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeOrganizerRequest(
     mut env: JNIEnv<'_>, _this: JObject<'_>, raw: JString<'_>,
 ) -> jstring {
     let result = (|| {
@@ -174,7 +174,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeOrganizerRequest(
 
 /// The next game's URI to delete, or null.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollDeleteRequest(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePollDeleteRequest(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     let request = carousel_delete::DELETE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
@@ -184,7 +184,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollDeleteRequest(
 
 /// Android's answer: the ROM file was deleted, or not.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameDeleted(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeGameDeleted(
     mut env: JNIEnv<'_>, _this: JObject<'_>, uri: JString<'_>, ok: jboolean,
 ) {
     let uri = env.get_string(&uri).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -193,7 +193,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeGameDeleted(
 
 /// A game's portable name (library::game_key), for GameKeys.kt.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_GameKeys_nativeGameKey(
+pub extern "system" fn Java_com_ef50_ko_GameKeys_nativeGameKey(
     mut env: JNIEnv<'_>, _class: JObject<'_>, uri: JString<'_>,
 ) -> jni::sys::jstring {
     let Ok(uri) = env.get_string(&uri) else { return std::ptr::null_mut() };
@@ -204,7 +204,7 @@ pub extern "system" fn Java_fyi_slot_konkr_GameKeys_nativeGameKey(
 /// Where the slot. folder is (Library's first row): 0 none, 1 internal
 /// storage, 2 SD card.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetSlotFolder(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetSlotFolder(
     _env: *mut c_void, _this: *mut c_void, place: i32,
 ) {
     SLOT_FOLDER.store(place.clamp(0, 2) as u8, Ordering::Release);
@@ -212,7 +212,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetSlotFolder(
 
 /// The slot. folder's first copy, as Library shows it: 0-100, -1 none.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetSlotFolderCopy(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetSlotFolderCopy(
     _env: *mut c_void, _this: *mut c_void, percent: i32,
 ) {
     SLOT_FOLDER_COPY.store(percent.clamp(-1, 101), Ordering::Release);
@@ -221,7 +221,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetSlotFolderCopy(
 /// The ROM folder's SD card isn't in: the shelf greys its carts and
 /// won't insert one (Siham 2026-11-16).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetRomsMissing(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetRomsMissing(
     _env: *mut c_void, _this: *mut c_void, missing: jboolean,
 ) {
     ROMS_MISSING.store(missing != 0, Ordering::Release);
@@ -230,7 +230,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetRomsMissing(
 /// Android brought RetroArch's manual states in (after the launch, beta17.1):
 /// they become Polaroids on a low-priority thread.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeAdoptManualStates(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeAdoptManualStates(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     crate::game::adopt_manual_states_later();

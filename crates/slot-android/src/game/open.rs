@@ -542,7 +542,10 @@ impl GameSession {
                 core.set_option("ppsspp_frameskip", psp_fs);
                 core.set_option("ppsspp_button_preference", btn_pref);
                 core.set_option("ppsspp_texture_filtering", "auto");
-                core.set_option("ppsspp_block_transfer_gpu", "enabled");
+                core.set_option("ppsspp_skip_buffer_effects", "disabled");
+                core.set_option("ppsspp_skip_gpu_readbacks", "disabled");
+                core.set_option("ppsspp_software_rendering", "disabled");
+                core.set_option("ppsspp_inflight_frames", "1");
                 core.set_option("ppsspp_io_timing_method", "Fast");
                 core.set_option("ppsspp_ignore_bad_memory_access", "enabled");
                 core.set_option("ppsspp_language", "automatic");

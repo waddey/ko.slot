@@ -3,7 +3,7 @@ use super::*;
 
 /// The same page and selected-row colours for Android-owned forms and Apps.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeMenuPalette(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeMenuPalette(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jni::sys::jlong {
     let rgb = |c: [u8; 3]| (u64::from(c[0]) << 16) | (u64::from(c[1]) << 8) | u64::from(c[2]);
@@ -12,7 +12,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeMenuPalette(
 
 /// The menus' dark text in Light and Original (RGB), or -1 for white.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeMenuDarkInk(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeMenuDarkInk(
     _env: *mut c_void, _activity: *mut c_void,
 ) -> jni::sys::jint {
     menu_style::palette().and_then(|p| p.ink)
@@ -21,7 +21,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeMenuDarkInk(
 
 // The primitive JNI ABI is sufficient for this stage; no Java objects are touched.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSurfaceCreated(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSurfaceCreated(
     _env: *mut c_void,
     _activity: *mut c_void,
 ) -> u8 {
@@ -99,7 +99,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSurfaceCreated(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePresentationResume(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePresentationResume(
     _env: *mut c_void, _activity: *mut c_void,
 ) {
     ENGINE.with(|holder| {
@@ -121,7 +121,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePresentationResume
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSurfaceChanged(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSurfaceChanged(
     _env: *mut c_void,
     _activity: *mut c_void,
     width: i32,
@@ -135,7 +135,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSurfaceChanged(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReloadVisualAssets(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeReloadVisualAssets(
     _env: *mut c_void,
     _activity: *mut c_void,
 ) {
@@ -177,7 +177,7 @@ pub(super) fn finish_library_job(holder: &std::cell::RefCell<Option<Engine>>) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeDrawFrame(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeDrawFrame(
     env: JNIEnv<'_>,
     activity: JObject<'_>,
     vsync_frame_ns: jni::sys::jlong,
@@ -374,7 +374,7 @@ pub(super) fn draw_frame(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeDisplaySyncEnabled(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeDisplaySyncEnabled(
     _env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jboolean {
     if DISPLAY_SYNC.load(Ordering::Acquire) { 1 } else { 0 }
@@ -382,7 +382,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeDisplaySyncEnabled
 
 /// Read-only libretro FPS and speculative timing, irrespective of on-screen FPS settings.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeEmulationDiagnostics(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeEmulationDiagnostics(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     EMULATION_DIAGNOSTICS.lock().unwrap_or_else(|e| e.into_inner())
@@ -393,7 +393,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeEmulationDiagnosti
 
 /// Null when show-FPS is OFF, the game is not running or measurement isn't ready.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePerformanceStats(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativePerformanceStats(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     PERF_STATUS.lock().unwrap_or_else(|e| e.into_inner())
@@ -404,7 +404,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePerformanceStats(
 
 /// The display size, before the first surface: the canvas follows its shape.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetPanelSize(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetPanelSize(
     _env: *mut c_void, _this: *mut c_void, width: jint, height: jint,
 ) {
     let (w, h) = (width.max(0) as u64, height.max(0) as u64);
@@ -413,7 +413,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetPanelSize(
 
 /// App-private files directory and nativeLibraryDir (where mGBA is packaged).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeConfigure(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeConfigure(
     mut env: JNIEnv<'_>, _this: JObject<'_>, root: JString<'_>, libraries: JString<'_>,
     is_retroid_pocket_classic: jboolean,
 ) {
@@ -428,7 +428,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeConfigure(
 
 /// How the handheld names itself and its Android model, for the About sticker.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetDevice(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetDevice(
     mut env: JNIEnv<'_>, _this: JObject<'_>, name: JString<'_>, model: JString<'_>,
 ) {
     let read = |env: &mut JNIEnv<'_>, value: &JString<'_>| env.get_string(value)
@@ -439,7 +439,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetDevice(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSuspend(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSuspend(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     ENGINE.with(|holder| {
@@ -449,7 +449,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSuspend(
 
 /// RETROARCH pacing: the panel refresh rate, in mHz (0 = unknown).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeSetDisplayRefresh(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeSetDisplayRefresh(
     _env: *mut c_void, _this: *mut c_void, millihz: jint,
 ) { DISPLAY_REFRESH_MILLIHZ.store(millihz.max(0), Ordering::Release); }
 
@@ -479,7 +479,7 @@ pub(crate) fn exercise_session_graphics_recovery(game: GameSession) -> GameSessi
         std::mem::transmute(replacement.proc_address("glEnable"))
     };
     unsafe { enable(0xffff_ffff) };
-    let create = || Java_fyi_slot_konkr_MainActivity_nativeSurfaceCreated(
+    let create = || Java_com_ef50_ko_MainActivity_nativeSurfaceCreated(
         std::ptr::null_mut(), std::ptr::null_mut());
     assert_eq!(create(), 0);
     ENGINE.with(|holder| {
@@ -492,7 +492,7 @@ pub(crate) fn exercise_session_graphics_recovery(game: GameSession) -> GameSessi
         assert_eq!(e.game.as_ref().unwrap().frame().as_ptr(), session_address);
     });
     assert_eq!(create(), 1);
-    Java_fyi_slot_konkr_MainActivity_nativePresentationResume(std::ptr::null_mut(), std::ptr::null_mut());
+    Java_com_ef50_ko_MainActivity_nativePresentationResume(std::ptr::null_mut(), std::ptr::null_mut());
     let game = ENGINE.with(|holder| {
         let mut guard = holder.borrow_mut();
         let engine = guard.as_mut().unwrap();
@@ -510,7 +510,7 @@ pub(crate) fn exercise_session_graphics_recovery(game: GameSession) -> GameSessi
 /// The slot. folder's copy brought the player's overlays and shaders in
 /// (after a launch's copy, or Refresh Library's): the menus list them now.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLooksArrived(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeLooksArrived(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     LOOKS_ARRIVED.store(true, Ordering::Release);
@@ -521,7 +521,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeLooksArrived(
 pub(super) static RELOAD_ALL: AtomicBool = AtomicBool::new(false);
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReloadAll(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeReloadAll(
     _env: *mut c_void, _this: *mut c_void,
 ) {
     RELOAD_ALL.store(true, Ordering::Release);
@@ -532,7 +532,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeReloadAll(
 pub(super) static REFRESH_SHELF: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRefreshShelf(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeRefreshShelf(
     _env: *mut c_void, _this: *mut c_void, labels: u8,
 ) {
     REFRESH_SHELF.fetch_max(if labels != 0 { 2 } else { 1 }, Ordering::AcqRel);
@@ -540,7 +540,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeRefreshShelf(
 
 /// The bench's end (SlotBench): the shelf's frames since the last line.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeFrameWatchFlush(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeFrameWatchFlush(
     _env: *mut c_void,
     _activity: *mut c_void,
 ) {
@@ -549,7 +549,7 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeFrameWatchFlush(
 
 /// slot.'s native journal for About's X Logs (SlotLog), "epoch-ms|line" each.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeJournal(
+pub extern "system" fn Java_com_ef50_ko_MainActivity_nativeJournal(
     env: JNIEnv<'_>, _this: JObject<'_>,
 ) -> jstring {
     env.new_string(crate::journal_text()).map_or(std::ptr::null_mut(), |s| s.into_raw())

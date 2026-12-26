@@ -898,6 +898,9 @@ impl GamePass {
     /// target is bound (switching targets mid-frame costs a small GPU a
     /// copy of the whole frame).
     pub fn prepare(&self, quad: &Quad) {
+        if self.hw_frame.is_some() {
+            return;
+        }
         let (src, size, pic, area) = self.live();
         self.run_royale(quad, src, size, area);
         self.run_user(quad, src, size, pic, area);
@@ -925,19 +928,40 @@ impl GamePass {
 
     pub fn draw(&self, quad: &Quad) {
         if let Some((hw_tex, size, bottom_left)) = self.hw_frame {
+            // Always use the guaranteed-compiled base None/Off program so LCD effect
+            // settings can never leave a missing shader slot (black screen).
+            let Some(p) = &self.programs[program_slot(ScreenEffect::None, LcdEffect::Off, false)] else {
+                return;
+            };
             let (src, _, pic, area) = self.live();
             let uv = if bottom_left {
                 [src[0], src[1] + src[3], src[2], -src[3]]
             } else {
                 src
             };
+            let (x, y, w, h) = screen_rect_in(area, self.power);
             unsafe {
+                gl::Disable(gl::BLEND);
+                gl::UseProgram(p.prog);
+                gl::Uniform2f(p.u_src, size.0 as f32, size.1 as f32);
+                gl::Uniform4f(p.u_rect, x, y, w, h);
+                gl::Uniform4f(p.u_uv, uv[0], uv[1], uv[2], uv[3]);
+                gl::Uniform1f(p.u_bright, screen_brightness(self.power));
+                gl::Uniform1f(p.u_colour_correct, 0.0);
+                gl::Uniform1f(p.u_paper_size, 1.0);
+                gl::Uniform2f(p.u_fbo, self.fbo_scale[0], self.fbo_scale[1]);
+                gl::Uniform4f(p.u_pic, pic[0], pic[1], pic[2], pic[3]);
+                gl::Uniform1f(p.u_cached, 0.0);
+                gl::Uniform1f(p.u_vignette, 0.0);
+                gl::Uniform1f(p.u_curve, 0.0);
+                gl::ActiveTexture(gl::TEXTURE0);
                 gl::BindTexture(gl::TEXTURE_2D, hw_tex);
                 gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::LINEAR as i32);
                 gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::LINEAR as i32);
+                gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE as i32);
+                gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE as i32);
             }
-            let readout = self.update_caches(quad, ScreenEffect::None, hw_tex, uv, size, pic, area, true);
-            self.draw_program(ScreenEffect::None, false, hw_tex, quad, uv, size, pic, area, readout);
+            quad.draw();
             return;
         }
         let (src, size, pic, area) = self.live();
