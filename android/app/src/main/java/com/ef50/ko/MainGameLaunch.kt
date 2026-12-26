@@ -213,9 +213,9 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
             }
             slotFolder.copyPercent()?.let { percent ->
                 failLaunch(when (percent) {
-                    101 -> "say:Preparing your slot. folder…"
-                    100 -> "say:Finalizing your slot. folder…"
-                    else -> "say:Copying to your slot. folder… $percent%"
+                    101 -> "say:Preparing your shared folder…"
+                    100 -> "say:Finalizing your shared folder…"
+                    else -> "say:Copying to your shared folder… $percent%"
                 })
                 return@execute
             }
@@ -230,7 +230,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
                     GameKeys.key(rawUri), GameKeys.legacyKey(rawUri))
                 if (!slotFolder.awaitGameFiles(own, 15_000L)) {
                     SlotLog.w(TAG, "Slot folder still bringing ${shared.stem}'s files: not launched")
-                    failLaunch("say:Still copying this game's saves from your slot. folder. Try again in a moment.")
+                    failLaunch("say:Still copying this game's saves from your shared folder. Try again in a moment.")
                     return@execute
                 }
             }
@@ -302,7 +302,7 @@ internal fun MainActivity.loadGameFromSaf(rawUri: String) {
             if (folderFailed) {
                 runOnUiThread {
                     if (!isDestroyed) SlotToast.makeText(this@loadGameFromSaf,
-                        "Save folder unreadable: slot.'s save used.",
+                        "Save folder unreadable: ko.'s save used.",
                         Toast.LENGTH_LONG).show()
                 }
             }

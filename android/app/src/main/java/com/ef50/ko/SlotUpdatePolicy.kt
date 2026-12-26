@@ -53,9 +53,9 @@ internal object SlotUpdatePolicy {
         return false
     }
 
-    /** Releases are tagged vX.Y.Z[-suffix] on waddey/ko.slot. */
+    /** Releases are tagged vX.Y.Z[-suffix] on waddey/ko. */
     private const val OWNER = "waddey"
-    private const val REPO = "ko.slot"
+    private const val REPO = "ko"
     private val TAG = Regex("""^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$""")
 
     fun releasePage(url: String): Boolean =
@@ -67,7 +67,7 @@ internal object SlotUpdatePolicy {
     /** The version a release tag names, or null for any other tag. */
     fun tagVersion(tag: String): String? = TAG.matchEntire(tag)?.groupValues?.get(1)
 
-    /** 1 for the standalone ko. release APK, 0 for anything else (including legacy ko-slot / slot-for-android). */
+    /** 1 for the standalone ko. release APK, 0 for anything else. */
     fun apkRank(name: String, version: String): Int =
         if (name == "ko-$version-arm64.apk") 1 else 0
 

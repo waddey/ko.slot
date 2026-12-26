@@ -312,8 +312,8 @@ internal fun MainActivity.transferToFolder(root: Uri, states: Boolean) {
                 val moved = result.copied + result.replaced
                 append("Copied $moved file${if (moved == 1) "" else "s"} to the folder.")
                 if (result.replaced > 0) append(" The folder's old copies were kept as .before-transfer files.")
-                if (result.kept > 0) append(" The folder's ${noun}s were kept; slot.'s are beside them as .slot files.")
-                if (result.failed > 0) append(" ${result.failed} couldn't be copied and stay in slot.")
+                if (result.kept > 0) append(" The folder's ${noun}s were kept; ko.'s copies are beside them.")
+                if (result.failed > 0) append(" ${result.failed} couldn't be copied and stay in ko.")
             }
         }
         uiHandler.post { SlotToast.makeText(this, text, Toast.LENGTH_LONG).show() }
@@ -332,9 +332,9 @@ internal fun MainActivity.askTransferConflict(states: Boolean, games: Int): Bool
         try {
             val dialog = SlotModalDialog(this, "${noun.uppercase()} ALREADY IN THIS FOLDER",
                 "$games game${if (games == 1) " has" else "s have"} different $noun in this folder " +
-                    "than in slot. Which should the folder keep? The other copy is kept beside it.",
+                    "than in ko. Which should the folder keep? The other copy is kept beside it.",
                 onDismiss = { ready.countDown() })
-            dialog.addButton("KEEP SLOT. ${noun.uppercase()}") {
+            dialog.addButton("KEEP KO. ${noun.uppercase()}") {
                 keepSlot.set(true)
                 dialog.dismiss()
             }
