@@ -101,6 +101,9 @@ fn export(destination: &std::path::Path) -> Result<(), Box<dyn std::error::Error
         ("heading-collection-games.png", heading("COLLECTION GAMES")),
         ("heading-hide-games.png", heading("HIDE GAMES")),
         ("heading-collections-visibility.png", heading("COLLECTIONS & VISIBILITY")),
+        ("heading-back-to-ko-slot.png", heading("BACK TO KO.SLOT")),
+        ("heading-credits-libraries.png", heading("CREDITS & LIBRARIES")),
+        ("heading-remove-duplicate-roms.png", heading("REMOVE DUPLICATE ROMS")),
     ] {
         let expected_height = if filename.starts_with("heading-") { 40 } else { 24 };
         assert!(face.w > 20 && face.h == expected_height,
